@@ -19,6 +19,7 @@ add_library(wgfx::wgfx ALIAS wgfx)
 
 target_sources(wgfx PRIVATE
 	"src/version.cpp"
+	"src/platform/surface.cpp"
 )
 
 # Version
@@ -36,15 +37,32 @@ target_include_directories(wgfx PUBLIC
 target_link_libraries(wgfx
 	PUBLIC
         wcore::wcore
-		Vulkan::Vulkan
         glm::glm
 	PRIVATE
+		Vulkan::Vulkan
 		VulkanMemoryAllocator
 )
 
 target_compile_definitions(wgfx PUBLIC
 	GLM_FORCE_DEPTH_ZERO_TO_ONE
 	$<$<CONFIG:Debug>:WGFX_DEBUG=1>)
+
+if(WIN32)
+	target_compile_definitions(wgfx PRIVATE 
+		VK_USE_PLATFORM_WIN32_KHR)
+elseif(UNIX AND NOT APPLE)
+	find_package(X11)
+	find_package(Wayland)
+
+	if(Wayland_FOUND)
+		target_compile_definitions(wgfx PRIVATE 
+			VK_USE_PLATFORM_WAYLAND_KHR)
+	endif()
+	if(X11_FOUND)
+		target_compile_definitions(wgfx PRIVATE 
+			VK_USE_PLATFORM_XLIB_KHR)
+	endif()
+endif()
 
 target_compile_features(wgfx PUBLIC cxx_std_20)
 

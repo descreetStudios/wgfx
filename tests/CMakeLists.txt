@@ -29,10 +29,6 @@ add_executable(wgfx_tests
 	"version_test.cpp"
 )
 
-target_include_directories(wgfx_tests PRIVATE
-	"${PROJECT_SOURCE_DIR}/src"
-)
-
 target_compile_definitions(wgfx_tests PRIVATE
 	WGFX_EXPECTED_VERSION="${PROJECT_VERSION}"
 	WGFX_EXPECTED_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
@@ -43,7 +39,6 @@ target_compile_definitions(wgfx_tests PRIVATE
 target_link_libraries(wgfx_tests PRIVATE
 	wgfx::wgfx
 	Catch2::Catch2WithMain
-	VulkanMemoryAllocator
 )
 
 catch_discover_tests(wgfx_tests DISCOVERY_MODE PRE_TEST)

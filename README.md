@@ -84,8 +84,6 @@ Studio).
 | --- | --- | --- |
 | `WGFX_BUILD_TESTS` | `ON` when top-level | Build the test suite |
 | `WGFX_BUILD_SANDBOX` | `ON` when top-level | Build the sandbox |
-| `WGFX_WCORE_SOURCE_DIR` | `../wcore` | Local `wcore` checkout; empty to fetch from GitHub |
-| `WGFX_WPLATFORM_SOURCE_DIR` | `../wplatform` | Local `wplatform` checkout; empty to fetch from GitHub |
 
 When `wgfx` is added as a subdirectory of another project, tests and the sandbox default to `OFF`, so the parent build is not affected. If the sibling `wcore` and `wplatform` checkouts are not present, they are fetched from GitHub.
 
