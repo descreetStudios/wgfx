@@ -1,0 +1,8 @@
+#pragma once
+
+// Generated from the CMake project version. Do not edit.
+
+#define WGFX_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define WGFX_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define WGFX_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define WGFX_VERSION_STRING "@PROJECT_VERSION@"
