@@ -4,7 +4,10 @@ namespace wgfx
 {
 	enum class WindowSystem
 	{
-		Win32, Xlib, Wayland
+		Unknown,
+		Win32,
+		Xlib,
+		Wayland
 	};
 
 	struct NativeWindow

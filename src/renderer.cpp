@@ -1,0 +1,70 @@
+#include <wgfx/renderer.hpp>
+
+#include <string>
+#include <utility>
+
+#include <wcore/log.hpp>
+
+#include "vulkan/context.hpp"
+
+namespace wgfx
+{
+	static vulkan::InstanceDesc to_instance_desc(
+		const RendererDesc& desc)
+	{
+		vulkan::InstanceDesc out{};
+		out.appName = desc.appName.empty() ?
+			"wgfx app" : std::string{ desc.appName };
+		out.engineName = desc.engineName.empty() ?
+			"wgfx" : std::string{ desc.engineName };
+		out.appVersion = desc.appVersion;
+#ifdef WGFX_DEBUG
+		out.enableValidation = desc.enableValidation;
+#else
+		out.enableValidation = false;
+#endif
+		out.enableDebugUtils = true;
+		return out;
+	}
+
+	struct Renderer::Impl
+	{
+		explicit Impl(const RendererDesc& desc)
+			: context{ to_instance_desc(desc) }
+		{
+			WCORE_INFO(
+				"Vulkan instance created (api {}.{}.{}, "
+				"validation {}, debug utils {})",
+				VK_VERSION_MAJOR(context.api_version()),
+				VK_VERSION_MINOR(context.api_version()),
+				VK_VERSION_PATCH(context.api_version()),
+				context.validation_enabled(),
+				context.debug_utils_enabled());
+		}
+
+		vulkan::Context context;
+	};
+
+	Renderer::Renderer(std::unique_ptr<Impl> impl)
+		: mImpl{ std::move(impl) }
+	{
+	}
+
+	Renderer::~Renderer() = default;
+
+	std::unique_ptr<Renderer> Renderer::create(
+		const RendererDesc& desc, const NativeWindow&)
+	{
+		return std::unique_ptr<Renderer>{
+			new Renderer{ std::make_unique<Impl>(desc) } };
+	}
+
+	unsigned Renderer::api_version() const noexcept
+	{
+		return mImpl->context.api_version();
+	}
+
+	void Renderer::render()
+	{
+	}
+} // namespace wgfx

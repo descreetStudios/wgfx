@@ -1,10 +1,15 @@
 #include "window.hpp"
 
+// Only expose native handles for the backends CMake found on this machine.
 #if defined(_WIN32)
 	#define GLFW_EXPOSE_NATIVE_WIN32
 #elif defined(__linux__)
-	#define GLFW_EXPOSE_NATIVE_X11
-	#define GLFW_EXPOSE_NATIVE_WAYLAND
+	#if defined(WGFX_USE_X11)
+		#define GLFW_EXPOSE_NATIVE_X11
+	#endif
+	#if defined(WGFX_USE_WAYLAND)
+		#define GLFW_EXPOSE_NATIVE_WAYLAND
+	#endif
 #endif
 
 #include <GLFW/glfw3.h>
@@ -25,19 +30,21 @@ wgfx::NativeWindow native_win_from_glfw(GLFWwindow* window)
 	native.display = GetModuleHandleW(nullptr);
 	native.window = glfwGetWin32Window(window);
 #elif defined(__linux__)
-	if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
-	{
-		native.system = wgfx::WindowSystem::Wayland;
-		native.display = glfwGetWaylandDisplay();
-		native.window = glfwGetWaylandWindow(window);
-	}
-	else
-	{
+	#if defined(WGFX_USE_WAYLAND)
+		if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
+		{
+			native.system = wgfx::WindowSystem::Wayland;
+			native.display = glfwGetWaylandDisplay();
+			native.window = glfwGetWaylandWindow(window);
+			return native;
+		}
+	#endif
+	#if defined(WGFX_USE_X11)
 		native.system = wgfx::WindowSystem::Xlib;
 		native.display = glfwGetX11Display();
 		native.window = reinterpret_cast<void*>(
 			static_cast<uintptr_t>(glfwGetX11Window(window)));
-	}
+	#endif
 #endif
 
 	return native;

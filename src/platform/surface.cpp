@@ -7,7 +7,7 @@
 	#include <wayland-client.h>
 #endif
 
-namespace wgfx::internal
+namespace wgfx::platform
 {
 	VkSurfaceKHR create_surface(
 		VkInstance instance,
@@ -64,4 +64,4 @@ namespace wgfx::internal
 
 		return result == VK_SUCCESS ? surface : VK_NULL_HANDLE;
 	}
-} // namespace wgfx::internal
+} // namespace wgfx::platform

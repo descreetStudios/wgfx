@@ -1,6 +1,10 @@
+#include <exception>
+#include <memory>
+
 #include <wcore/log.hpp>
 #include <wcore/version.hpp>
 
+#include <wgfx/renderer.hpp>
 #include <wgfx/version.hpp>
 
 #include <GLFW/glfw3.h>
@@ -39,11 +43,31 @@ int main()
 		return 1;
 	}
 
+	std::unique_ptr<wgfx::Renderer> renderer;
+	try
+	{
+		wgfx::RendererDesc desc;
+		desc.appName = "wgfx sandbox";
+		renderer = wgfx::Renderer::create(desc, native_win_from_glfw(window));
+	}
+	catch (const std::exception& ex)
+	{
+		WCORE_CRITICAL("failed to create renderer: {}", ex.what());
+		glfwDestroyWindow(window);
+		glfwTerminate();
+		return 1;
+	}
+
 	while (glfwWindowShouldClose(window) == GLFW_FALSE)
 	{
 		glfwPollEvents();
+		renderer->render();
 	}
+
+	renderer.reset();
 
 	glfwDestroyWindow(window);
 	glfwTerminate();
+
+	return 0;
 }

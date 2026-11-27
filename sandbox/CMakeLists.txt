@@ -21,6 +21,11 @@ PRIVATE
 	glfw
 )
 
+if(WGFX_WINDOW_PLATFORM_DEFS)
+	target_compile_definitions(wgfx_sandbox PRIVATE 
+		${WGFX_WINDOW_PLATFORM_DEFS})
+endif()
+
 target_compile_options(wgfx_sandbox PRIVATE
 	$<$<CXX_COMPILER_ID:MSVC>:/W4>
 	$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>)
