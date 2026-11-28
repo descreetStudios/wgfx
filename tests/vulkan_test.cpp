@@ -4,12 +4,17 @@
 
 #include <string>
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 #include <vulkan/vulkan.h>
 
 #include <vulkan/common.hpp>
 #include <vulkan/context.hpp>
 #include <vulkan/debug_messenger.hpp>
 #include <vulkan/instance.hpp>
+#include <vulkan/surface.hpp>
 
 TEST_CASE("result names cover common VkResults", "[vulkan]")
 {
@@ -133,9 +138,56 @@ TEST_CASE("context exposes its instance", "[vulkan][gpu]")
 	desc.enableValidation = false;
 	desc.enableDebugUtils = false;
 
-	const wgfx::vulkan::Context context{ desc };
+	const wgfx::vulkan::Context context{
+		desc, wgfx::NativeWindow{} };
 
 	REQUIRE(context.instance() != VK_NULL_HANDLE);
+	REQUIRE(context.surface() == VK_NULL_HANDLE);
+	REQUIRE_FALSE(context.has_surface());
 	REQUIRE(context.api_version() != 0u);
 	REQUIRE_FALSE(context.validation_enabled());
 }
+
+TEST_CASE("surface is skipped without a native window",
+	"[vulkan][gpu]")
+{
+	wgfx::vulkan::InstanceDesc desc;
+	desc.enableValidation = false;
+	desc.enableDebugUtils = false;
+
+	const wgfx::vulkan::Instance instance{ desc };
+	const wgfx::vulkan::Surface surface{
+		instance, wgfx::NativeWindow{} };
+
+	REQUIRE(surface.handle() == VK_NULL_HANDLE);
+	REQUIRE_FALSE(surface.valid());
+}
+
+#if defined(_WIN32)
+TEST_CASE("surface is created for a Win32 window", "[vulkan][gpu]")
+{
+	const wcore::log::LogSilencer silence;
+
+	HWND hwnd{ CreateWindowExW(0, L"STATIC", L"wgfx surface test",
+		WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+		64, 64, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr) };
+	REQUIRE(hwnd != nullptr);
+
+	wgfx::vulkan::InstanceDesc desc;
+	desc.enableValidation = false;
+	desc.enableDebugUtils = false;
+
+	wgfx::NativeWindow window;
+	window.system = wgfx::WindowSystem::Win32;
+	window.display = GetModuleHandleW(nullptr);
+	window.window = hwnd;
+
+	{
+		const wgfx::vulkan::Context context{ desc, window };
+		REQUIRE(context.has_surface());
+		REQUIRE(context.surface() != VK_NULL_HANDLE);
+	}
+
+	DestroyWindow(hwnd);
+}
+#endif

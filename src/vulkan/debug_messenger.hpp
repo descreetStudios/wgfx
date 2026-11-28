@@ -11,8 +11,7 @@ namespace wgfx::vulkan
 	class DebugMessenger
 	{
 	public:
-		DebugMessenger(
-			const Instance& instance,
+		DebugMessenger(const Instance& instance,
 			const VkDebugUtilsMessengerCreateInfoEXT& info);
 		~DebugMessenger();
 

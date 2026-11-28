@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include <wgfx/window.hpp>
 #include <vulkan/vulkan.h>
 
 namespace wgfx::vulkan
@@ -13,6 +14,7 @@ namespace wgfx::vulkan
 		unsigned appVersion{ 1 };
 		bool enableValidation{ false };
 		bool enableDebugUtils{ false };
+		WindowSystem windowSystem{ WindowSystem::Unknown };
 	};
 
 	class Instance
@@ -37,4 +39,4 @@ namespace wgfx::vulkan
 		bool mValidationEnabled{ false };
 		bool mDebugUtilsEnabled{ false };
 	};
-} // namespace wgfx::vulkan 
+} // namespace wgfx::vulkan

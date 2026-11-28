@@ -28,6 +28,7 @@ namespace wgfx
 		Renderer& operator=(const Renderer&) = delete;
 
 		unsigned api_version() const noexcept;
+		bool has_surface() const noexcept;
 
 		void render();
 

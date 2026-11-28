@@ -80,18 +80,37 @@ namespace wgfx::vulkan
 				VK_EXT_DEBUG_UTILS_EXTENSION_NAME) };
 
 		std::vector<const char*> enabledLayers;
-		std::vector<const char*> enabledExtensions{
-			VK_KHR_SURFACE_EXTENSION_NAME,
+		std::vector<const char*> enabledExtensions;
+
+		if (desc.windowSystem != WindowSystem::Unknown)
+		{
+			enabledExtensions.push_back(
+				VK_KHR_SURFACE_EXTENSION_NAME);
+
+			switch (desc.windowSystem)
+			{
 #if defined(VK_USE_PLATFORM_WIN32_KHR)
-			VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
+			case WindowSystem::Win32:
+				enabledExtensions.push_back(
+					VK_KHR_WIN32_SURFACE_EXTENSION_NAME);
+				break;
 #endif
 #if defined(VK_USE_PLATFORM_XLIB_KHR)
-			VK_KHR_XLIB_SURFACE_EXTENSION_NAME,
+			case WindowSystem::Xlib:
+				enabledExtensions.push_back(
+					VK_KHR_XLIB_SURFACE_EXTENSION_NAME);
+				break;
 #endif
 #if defined(VK_USE_PLATFORM_WAYLAND_KHR)
-			VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME,
+			case WindowSystem::Wayland:
+				enabledExtensions.push_back(
+					VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME);
+				break;
 #endif
-		};
+			default:
+				break;
+			}
+		}
 
 		if (wantValidation)
 			enabledLayers.push_back(ValidationLayerName);

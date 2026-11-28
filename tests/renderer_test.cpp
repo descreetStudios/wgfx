@@ -13,6 +13,7 @@ TEST_CASE("renderer creates an instance with a default native window",
 	REQUIRE_NOTHROW(renderer = wgfx::Renderer::create(
 		desc, wgfx::NativeWindow{}));
 	REQUIRE(renderer != nullptr);
+	REQUIRE_FALSE(renderer->has_surface());
 	REQUIRE(renderer->api_version() != 0u);
 	REQUIRE_NOTHROW(renderer->render());
 }
@@ -25,6 +26,7 @@ TEST_CASE("renderer can be created and destroyed repeatedly",
 		auto renderer = wgfx::Renderer::create(
 			{}, wgfx::NativeWindow{});
 		REQUIRE(renderer != nullptr);
+		REQUIRE_FALSE(renderer->has_surface());
 	}
 }
 
@@ -37,4 +39,5 @@ TEST_CASE("renderer works with validation disabled",
 	auto renderer = wgfx::Renderer::create(
 		desc, wgfx::NativeWindow{});
 	REQUIRE(renderer != nullptr);
+	REQUIRE_FALSE(renderer->has_surface());
 }

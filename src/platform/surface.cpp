@@ -9,12 +9,19 @@
 
 namespace wgfx::platform
 {
-	VkSurfaceKHR create_surface(
+	VkResult create_surface(
 		VkInstance instance,
-		const NativeWindow& window)
+		const NativeWindow& window,
+		VkSurfaceKHR* surface) noexcept
 	{
-		VkSurfaceKHR surface{ VK_NULL_HANDLE };
-		VkResult result{ VK_ERROR_INITIALIZATION_FAILED };
+		if (surface == nullptr)
+			return VK_ERROR_INITIALIZATION_FAILED;
+
+		*surface = VK_NULL_HANDLE;
+
+		if (window.system == WindowSystem::Unknown ||
+			window.display == nullptr || window.window == nullptr)
+			return VK_ERROR_INITIALIZATION_FAILED;
 
 		switch (window.system)
 		{
@@ -25,9 +32,8 @@ namespace wgfx::platform
 			info.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
 			info.hinstance = static_cast<HINSTANCE>(window.display);
 			info.hwnd = static_cast<HWND>(window.window);
-			result = vkCreateWin32SurfaceKHR(
-				instance, &info, nullptr, &surface);
-			break;
+			return vkCreateWin32SurfaceKHR(
+				instance, &info, nullptr, surface);
 		}
 #endif
 
@@ -39,9 +45,8 @@ namespace wgfx::platform
 			info.dpy = static_cast<Display*>(window.display);
 			info.window = static_cast<::Window>(
 				reinterpret_cast<uintptr_t>(window.window));
-			result = vkCreateXlibSurfaceKHR(
-				instance, &info, nullptr, &surface);
-			break;
+			return vkCreateXlibSurfaceKHR(
+				instance, &info, nullptr, surface);
 		}
 #endif
 
@@ -52,16 +57,13 @@ namespace wgfx::platform
 			info.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
 			info.display = static_cast<wl_display*>(window.display);
 			info.surface = static_cast<wl_surface*>(window.window);
-			result = vkCreateWaylandSurfaceKHR(
-				instance, &info, nullptr, &surface);
-			break;
+			return vkCreateWaylandSurfaceKHR(
+				instance, &info, nullptr, surface);
 		}
 #endif
 
 		default:
-			return VK_NULL_HANDLE;
+			return VK_ERROR_INITIALIZATION_FAILED;
 		}
-
-		return result == VK_SUCCESS ? surface : VK_NULL_HANDLE;
 	}
 } // namespace wgfx::platform

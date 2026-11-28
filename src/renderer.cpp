@@ -29,17 +29,19 @@ namespace wgfx
 
 	struct Renderer::Impl
 	{
-		explicit Impl(const RendererDesc& desc)
-			: context{ to_instance_desc(desc) }
+		explicit Impl(const RendererDesc& desc,
+			const NativeWindow& window)
+			: context{ to_instance_desc(desc), window }
 		{
 			WCORE_INFO(
-				"Vulkan instance created (api {}.{}.{}, "
-				"validation {}, debug utils {})",
+				"Vulkan context created (api: {}.{}.{}, "
+				"validation: {}, debug utils: {}, surface: {})",
 				VK_VERSION_MAJOR(context.api_version()),
 				VK_VERSION_MINOR(context.api_version()),
 				VK_VERSION_PATCH(context.api_version()),
 				context.validation_enabled(),
-				context.debug_utils_enabled());
+				context.debug_utils_enabled(),
+				context.has_surface());
 		}
 
 		vulkan::Context context;
@@ -53,15 +55,20 @@ namespace wgfx
 	Renderer::~Renderer() = default;
 
 	std::unique_ptr<Renderer> Renderer::create(
-		const RendererDesc& desc, const NativeWindow&)
+		const RendererDesc& desc, const NativeWindow& window)
 	{
 		return std::unique_ptr<Renderer>{
-			new Renderer{ std::make_unique<Impl>(desc) } };
+			new Renderer{ std::make_unique<Impl>(desc, window) } };
 	}
 
 	unsigned Renderer::api_version() const noexcept
 	{
 		return mImpl->context.api_version();
+	}
+
+	bool Renderer::has_surface() const noexcept
+	{
+		return mImpl->context.has_surface();
 	}
 
 	void Renderer::render()

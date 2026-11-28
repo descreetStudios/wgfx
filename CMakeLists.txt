@@ -20,11 +20,12 @@ add_library(wgfx::wgfx ALIAS wgfx)
 target_sources(wgfx PRIVATE
     "src/version.cpp"
     "src/platform/surface.cpp"
+    "src/renderer.cpp"
     "src/vulkan/common.cpp"
-    "src/vulkan/instance.cpp" 
+    "src/vulkan/instance.cpp"
     "src/vulkan/debug_messenger.cpp"
     "src/vulkan/context.cpp"
-    "src/renderer.cpp"
+    "src/vulkan/surface.cpp"
 )
 
 # Version
@@ -34,9 +35,12 @@ configure_file(
     @ONLY)
 
 # Target
-target_include_directories(wgfx PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${CMAKE_CURRENT_BINARY_DIR}/include
+target_include_directories(wgfx
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_BINARY_DIR}/include
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_link_libraries(wgfx
@@ -53,7 +57,7 @@ target_compile_definitions(wgfx PUBLIC
     $<$<CONFIG:Debug>:WGFX_DEBUG=1>)
 
 if(WIN32)
-    target_compile_definitions(wgfx PRIVATE 
+    target_compile_definitions(wgfx PRIVATE
         VK_USE_PLATFORM_WIN32_KHR)
     add_compile_definitions(NOMINMAX)
 elseif(UNIX AND NOT APPLE)
@@ -64,15 +68,15 @@ elseif(UNIX AND NOT APPLE)
     set(WGFX_WINDOW_PLATFORM_DEFS "")
 
     if(X11_FOUND)
-        list(APPEND WGFX_VULKAN_PLATFORM_DEFS 
+        list(APPEND WGFX_VULKAN_PLATFORM_DEFS
             VK_USE_PLATFORM_XLIB_KHR)
-        list(APPEND WGFX_WINDOW_PLATFORM_DEFS 
+        list(APPEND WGFX_WINDOW_PLATFORM_DEFS
             WGFX_USE_X11=1)
     endif()
     if(Wayland_FOUND)
-        list(APPEND WGFX_VULKAN_PLATFORM_DEFS 
+        list(APPEND WGFX_VULKAN_PLATFORM_DEFS
             VK_USE_PLATFORM_WAYLAND_KHR)
-        list(APPEND WGFX_WINDOW_PLATFORM_DEFS 
+        list(APPEND WGFX_WINDOW_PLATFORM_DEFS
             WGFX_USE_WAYLAND=1)
     endif()
 
@@ -81,7 +85,7 @@ elseif(UNIX AND NOT APPLE)
             "Linux Vulkan surface support requires X11 or Wayland development headers")
     endif()
 
-    target_compile_definitions(wgfx PRIVATE 
+    target_compile_definitions(wgfx PRIVATE
         ${WGFX_VULKAN_PLATFORM_DEFS})
 endif()
 

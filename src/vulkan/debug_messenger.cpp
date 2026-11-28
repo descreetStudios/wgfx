@@ -43,8 +43,7 @@ namespace wgfx::vulkan
 		return info;
 	}
 
-	DebugMessenger::DebugMessenger(
-		const Instance& instance,
+	DebugMessenger::DebugMessenger(const Instance& instance,
 		const VkDebugUtilsMessengerCreateInfoEXT& info)
 		: mInstance{ instance.handle() }
 	{

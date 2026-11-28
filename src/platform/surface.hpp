@@ -5,7 +5,8 @@
 
 namespace wgfx::platform
 {
-	VkSurfaceKHR create_surface(
+	VkResult create_surface(
 		VkInstance instance,
-		const NativeWindow& window);
+		const NativeWindow& window,
+		VkSurfaceKHR* surface) noexcept;
 } // namespace wgfx::platform
