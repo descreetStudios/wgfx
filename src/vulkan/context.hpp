@@ -6,6 +6,7 @@
 
 #include "debug_messenger.hpp"
 #include "instance.hpp"
+#include "device.hpp"
 #include "physical_device.hpp"
 #include "surface.hpp"
 
@@ -28,11 +29,26 @@ namespace wgfx::vulkan
 		std::string_view device_name() const noexcept { return mPhysicalDevice.name(); }
 		const QueueFamilies& queues() const noexcept { return mPhysicalDevice.queues(); }
 
+		VkDevice device() const noexcept { return mDevice.handle(); }
+		VkQueue graphics_queue() const noexcept
+		{
+			return mDevice.graphics_queue();
+		}
+		VkQueue present_queue() const noexcept
+		{
+			return mDevice.present_queue();
+		}
+		bool has_present_queue() const noexcept
+		{
+			return mDevice.has_present_queue();
+		}
+
 	private:
 		// Destruction is reverse declaration order
 		Instance mInstance;
 		DebugMessenger mDebug;
 		Surface mSurface;
 		PhysicalDevice mPhysicalDevice;
+		Device mDevice;
 	};
 } // namespace wgfx::vulkan

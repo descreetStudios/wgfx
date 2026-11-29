@@ -146,6 +146,10 @@ TEST_CASE("context exposes its instance", "[vulkan][gpu]")
 	REQUIRE_FALSE(context.has_surface());
 	REQUIRE(context.api_version() != 0u);
 	REQUIRE_FALSE(context.validation_enabled());
+	REQUIRE(context.device() != VK_NULL_HANDLE);
+	REQUIRE(context.graphics_queue() != VK_NULL_HANDLE);
+	REQUIRE_FALSE(context.has_present_queue());
+	REQUIRE(context.present_queue() == VK_NULL_HANDLE);
 }
 
 TEST_CASE("surface is skipped without a native window",
@@ -186,6 +190,9 @@ TEST_CASE("surface is created for a Win32 window", "[vulkan][gpu]")
 		const wgfx::vulkan::Context context{ desc, window };
 		REQUIRE(context.has_surface());
 		REQUIRE(context.surface() != VK_NULL_HANDLE);
+		REQUIRE(context.device() != VK_NULL_HANDLE);
+		REQUIRE(context.has_present_queue());
+		REQUIRE(context.present_queue() != VK_NULL_HANDLE);
 	}
 
 	DestroyWindow(hwnd);

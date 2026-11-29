@@ -1,0 +1,150 @@
+#include "device.hpp"
+
+#include <cstdint>
+#include <vector>
+
+#include <wcore/types.hpp>
+#include <wcore/log.hpp>
+
+#include "common.hpp"
+#include "physical_device.hpp"
+
+namespace wgfx::vulkan
+{
+	static VkDeviceQueueCreateInfo queue_create_info(
+		u32 family, const float* priority)
+	{
+		VkDeviceQueueCreateInfo info{ 
+			VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
+		info.queueFamilyIndex = family;
+		info.queueCount = 1;
+		info.pQueuePriorities = priority;
+
+		return info;
+	}
+
+	Device::Device(const PhysicalDevice& physical,
+		VkSurfaceKHR surface)
+	{
+		if (!physical.valid())
+		{
+			fail(VK_ERROR_INITIALIZATION_FAILED,
+				"creating a logical device from" 
+				"an invalid physical device");
+		}
+
+		const QueueFamilies& families{ physical.queues() };
+		if (!families.graphics)
+		{
+			fail(VK_ERROR_INITIALIZATION_FAILED,
+				"finding a graphics queue family");
+		}
+
+		const bool wantsPresent{ surface != VK_NULL_HANDLE };
+
+		if (wantsPresent && !families.present)
+		{
+			fail(VK_ERROR_INITIALIZATION_FAILED,
+				"finding a present queue family");
+		}
+
+		if (wantsPresent && !physical.has_swapchain_extension())
+		{
+			fail(VK_ERROR_EXTENSION_NOT_PRESENT,
+				"enabling " VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+		}
+
+		const float priority{ 1.0f };
+
+		std::vector<VkDeviceQueueCreateInfo> queues;
+		queues.push_back(queue_create_info(
+			static_cast<u32>(*families.graphics), &priority));
+
+		if (wantsPresent &&
+			*families.present != *families.graphics)
+		{
+			queues.push_back(queue_create_info(
+				static_cast<u32>(*families.present), &priority));
+		}
+
+		std::vector<const char*> extensions;
+		if (wantsPresent)
+			extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+
+		// No optional features are needed yet.
+		VkPhysicalDeviceFeatures features{};
+
+		VkDeviceCreateInfo info{ 
+			VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+		info.queueCreateInfoCount = 
+			static_cast<u32>(queues.size());
+		info.pQueueCreateInfos = queues.data();
+		info.enabledExtensionCount = 
+			static_cast<u32>(extensions.size());
+		info.ppEnabledExtensionNames = extensions.data();
+		info.pEnabledFeatures = &features;
+
+		VkDevice device{ VK_NULL_HANDLE };
+		const VkResult result{ vkCreateDevice(
+			physical.handle(), &info, nullptr, &device) };
+		if (result != VK_SUCCESS)
+			fail(result, "vkCreateDevice");
+
+		VkQueue graphics{ VK_NULL_HANDLE };
+		vkGetDeviceQueue(device,
+			*families.graphics, 0, &graphics);
+		
+		VkQueue present{ VK_NULL_HANDLE };
+		if (wantsPresent)
+		{
+			if (*families.present == *families.graphics)
+			{
+				present = graphics;
+			}
+			else
+			{
+				vkGetDeviceQueue(device,
+					*families.present, 0, &present);
+			}
+		}
+
+		if (graphics == VK_NULL_HANDLE || 
+			(wantsPresent && present == VK_NULL_HANDLE))
+		{
+			vkDestroyDevice(device, nullptr);
+			fail(VK_ERROR_INITIALIZATION_FAILED,
+				"retrieving device queues");
+		}
+
+		mDevice = device;
+		mGraphicsQueue = graphics;
+		mPresentQueue = present;
+
+		WCORE_INFO(
+			"Vulkan logical device created (graphics family: {}, "
+			"present family: {}, swapchain: {})",
+			*families.graphics,
+			families.present
+			? static_cast<int>(*families.present) : -1,
+			wantsPresent);
+	}
+
+	Device::~Device()
+	{
+		if (mDevice != VK_NULL_HANDLE)
+		{
+			vkDeviceWaitIdle(mDevice);
+			vkDestroyDevice(mDevice, nullptr);
+		}
+	}
+
+	void Device::wait_idle() const
+	{
+		if (mDevice == VK_NULL_HANDLE)
+			return;
+
+		const VkResult result{ vkDeviceWaitIdle(mDevice) };
+		if (result != VK_SUCCESS)
+			fail(result, "vkDeviceWaitIdle");
+	}
+} // namespace wgfx::vulkan

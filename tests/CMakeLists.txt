@@ -38,6 +38,7 @@ add_executable(wgfx_tests
 	"src/renderer_test.cpp"
 	"src/vulkan_test.cpp"
 	"src/physical_device_test.cpp"
+	"src/device_test.cpp"
 	"src/frame_test.cpp"
 )
 
