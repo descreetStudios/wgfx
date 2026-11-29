@@ -86,10 +86,13 @@ int main()
 	while (glfwWindowShouldClose(window) == GLFW_FALSE)
 	{
 		glfwPollEvents();
+		// Don't spin CPU to 100% without presentation.
+		glfwWaitEventsTimeout(1.0 / 60.0);
 		renderer->render({});
 	}
 
 	// Cleanup //
+	glfwSetWindowUserPointer(window, nullptr);
 	renderer.reset();
 
 	glfwDestroyWindow(window);

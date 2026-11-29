@@ -4,6 +4,7 @@
 #include <limits>
 #include <utility>
 
+#include <wcore/types.hpp>
 #include <wcore/log.hpp>
 
 #include "common.hpp"
@@ -64,7 +65,7 @@ namespace wgfx::vulkan
 		unsigned width, unsigned height) noexcept
 	{
 		if (capabilities.currentExtent.width !=
-			std::numeric_limits<unsigned>::max())
+			std::numeric_limits<u32>::max())
 		{
 			return capabilities.currentExtent;
 		}
@@ -129,6 +130,9 @@ namespace wgfx::vulkan
 
 	Swapchain::~Swapchain()
 	{
+		if (mDevice != VK_NULL_HANDLE)
+			vkDeviceWaitIdle(mDevice);
+
 		destroy();
 	}
 
@@ -142,14 +146,19 @@ namespace wgfx::vulkan
 				fail(result, "vkDeviceWaitIdle");
 		}
 
+		if (width == 0 || height == 0)
+		{
+			destroy();
+			return;
+		}
+
 		create(width, height);
 	}
 
 	void Swapchain::create(unsigned width, unsigned height)
 	{
 		if (mDevice == VK_NULL_HANDLE ||
-			mSurface == VK_NULL_HANDLE ||
-			width == 0 || height == 0)
+			mSurface == VK_NULL_HANDLE)
 		{
 			destroy();
 			return;
@@ -161,6 +170,15 @@ namespace wgfx::vulkan
 		{
 			WCORE_INFO("swapchain support is not adequate; "
 				"skipping swapchain");
+			destroy();
+			return;
+		}
+
+		const bool fixedExtent{
+			support.capabilities.currentExtent.width !=
+			std::numeric_limits<u32>::max() };
+		if (!fixedExtent && (width == 0 || height == 0))
+		{
 			destroy();
 			return;
 		}
@@ -185,7 +203,7 @@ namespace wgfx::vulkan
 				"swapchain color attachment usage");
 		}
 
-		unsigned familyIndices[2]{
+		u32 familyIndices[2]{
 			mGraphicsFamily, mPresentFamily };
 		const bool concurrent{ !mSharedQueues };
 
@@ -217,6 +235,8 @@ namespace wgfx::vulkan
 			mDevice, &info, nullptr, &swapchain) };
 		if (createResult != VK_SUCCESS)
 			fail(createResult, "vkCreateSwapchainKHR");
+
+		destroy();
 
 		unsigned imageCount{ 0 };
 		VkResult result{ vkGetSwapchainImagesKHR(
@@ -272,13 +292,6 @@ namespace wgfx::vulkan
 
 			views.push_back(view);
 		}
-
-		// Retire the old swapchain only after the new one exists.
-		for (VkImageView view : mImageViews)
-			vkDestroyImageView(mDevice, view, nullptr);
-
-		if (mSwapchain != VK_NULL_HANDLE)
-			vkDestroySwapchainKHR(mDevice, mSwapchain, nullptr);
 
 		mSwapchain = swapchain;
 		mFormat = surfaceFormat.format;

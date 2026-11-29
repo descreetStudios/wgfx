@@ -1,9 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include <cstdint>
 #include <limits>
 #include <vector>
 
+#include <wcore/types.hpp>
 #include <wcore/log.hpp>
 
 #if defined(_WIN32)
@@ -69,8 +69,8 @@ TEST_CASE("swapchain extent follows surface capabilities", "[vulkan]")
 	capabilities.minImageExtent = { 64, 64 };
 	capabilities.maxImageExtent = { 4096, 4096 };
 	capabilities.currentExtent = {
-		std::numeric_limits<std::uint32_t>::max(),
-		std::numeric_limits<std::uint32_t>::max() };
+		std::numeric_limits<u32>::max(),
+		std::numeric_limits<u32>::max() };
 
 	VkExtent2D extent{ choose_extent(capabilities, 10, 10) };
 	REQUIRE(extent.width == 64);
@@ -203,6 +203,55 @@ TEST_CASE("context creates and recreates a Win32 swapchain",
 
 		context.resize(64, 64);
 		REQUIRE(context.has_swapchain());
+	}
+
+	DestroyWindow(hwnd);
+}
+
+TEST_CASE("context uses the surface extent when the window size is unknown",
+	"[vulkan][gpu]")
+{
+	const wcore::log::LogSilencer silence;
+
+	HWND hwnd{ CreateWindowExW(0, L"STATIC", L"wgfx extent test",
+		WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+		64, 64, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr) };
+	REQUIRE(hwnd != nullptr);
+
+	wgfx::vulkan::InstanceDesc desc;
+	desc.enableValidation = false;
+	desc.enableDebugUtils = false;
+	desc.windowSystem = wgfx::WindowSystem::Win32;
+
+	wgfx::NativeWindow window;
+	window.system = wgfx::WindowSystem::Win32;
+	window.display = GetModuleHandleW(nullptr);
+	window.window = hwnd;
+	// Deliberately leave width/height at 0: the surface may know
+	// its extent even though the caller does not.
+
+	{
+		wgfx::vulkan::Context context{ desc, window };
+		const VkSurfaceCapabilitiesKHR& capabilities{
+			context.physical_device().swapchain().capabilities };
+
+		const bool fixedExtent{
+			capabilities.currentExtent.width !=
+			std::numeric_limits<u32>::max() };
+
+		if (fixedExtent)
+		{
+			REQUIRE(context.has_swapchain());
+			REQUIRE(context.swapchain().width() ==
+				capabilities.currentExtent.width);
+			REQUIRE(context.swapchain().height() ==
+				capabilities.currentExtent.height);
+		}
+		else
+		{
+			// No surface extent and no window size: no swapchain.
+			REQUIRE_FALSE(context.has_swapchain());
+		}
 	}
 
 	DestroyWindow(hwnd);

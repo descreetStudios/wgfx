@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include <wcore/types.hpp>
 #include <wcore/log.hpp>
 
 #include "common.hpp"
@@ -123,6 +124,37 @@ namespace wgfx::vulkan
 		return out;
 	}
 
+	template <typename Enumerate, typename T>
+	static void query_list(Enumerate&& enumerate, std::vector<T>& out)
+	{
+		for (unsigned attempt{ 0 }; attempt < 4; ++attempt)
+		{
+			u32 count{ 0 };
+			VkResult result{ enumerate(&count, nullptr) };
+			if (result != VK_SUCCESS || count == 0)
+			{
+				out.clear();
+				return;
+			}
+
+			out.resize(count);
+			result = enumerate(&count, out.data());
+			if (result == VK_SUCCESS)
+			{
+				out.resize(count);
+				return;
+			}
+
+			if (result != VK_INCOMPLETE)
+			{
+				out.clear();
+				return;
+			}
+		}
+
+		out.clear();
+	}
+
 	SwapchainSupport query_swapchain_support(
 		VkPhysicalDevice device, VkSurfaceKHR surface)
 	{
@@ -136,35 +168,19 @@ namespace wgfx::vulkan
 			return {};
 		}
 
-		unsigned count{};
-		if (vkGetPhysicalDeviceSurfaceFormatsKHR(
-			device, surface, &count, nullptr) == VK_SUCCESS &&
-			count > 0)
-		{
-			out.formats.resize(count);
-			if (vkGetPhysicalDeviceSurfaceFormatsKHR(
-				device, surface, &count,
-				out.formats.data()) != VK_SUCCESS)
+		query_list([device, surface](
+			u32* count, VkSurfaceFormatKHR* formats)
 			{
-				out.formats.clear();
-			}
-			else out.formats.resize(count);
-		}
+				return vkGetPhysicalDeviceSurfaceFormatsKHR(
+					device, surface, count, formats);
+			}, out.formats);
 
-		count = 0;
-		if (vkGetPhysicalDeviceSurfacePresentModesKHR(
-			device, surface, &count, nullptr) == VK_SUCCESS &&
-			count > 0)
-		{
-			out.presentModes.resize(count);
-			if (vkGetPhysicalDeviceSurfacePresentModesKHR(
-				device, surface, &count,
-				out.presentModes.data()) != VK_SUCCESS)
+		query_list([device, surface](
+			u32* count, VkPresentModeKHR* modes)
 			{
-				out.presentModes.clear();
-			}
-			else out.presentModes.resize(count);
-		}
+				return vkGetPhysicalDeviceSurfacePresentModesKHR(
+					device, surface, count, modes);
+			}, out.presentModes);
 
 		return out;
 	}
@@ -206,6 +222,12 @@ namespace wgfx::vulkan
 				support = query_swapchain_support(candidate, surface);
 				if (!support.adequate())
 					continue;
+
+				if ((support.capabilities.supportedUsageFlags &
+					VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0)
+				{
+					continue;
+				}
 			}
 
 			VkPhysicalDeviceProperties properties{};

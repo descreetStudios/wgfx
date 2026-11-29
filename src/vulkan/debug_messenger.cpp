@@ -47,6 +47,9 @@ namespace wgfx::vulkan
 		const VkDebugUtilsMessengerCreateInfoEXT& info)
 		: mInstance{ instance.handle() }
 	{
+		if (!instance.debug_utils_enabled())
+			return;
+
 		const auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
 			instance.proc("vkCreateDebugUtilsMessengerEXT"));
 		const auto destroy = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(

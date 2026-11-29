@@ -2,6 +2,7 @@
 
 #include <string>
 #include <utility>
+#include <exception>
 
 #include <wcore/log.hpp>
 
@@ -129,7 +130,15 @@ namespace wgfx
 
 	void Renderer::resize(unsigned width, unsigned height)
 	{
-		mImpl->context.resize(width, height);
+		try
+		{
+			mImpl->context.resize(width, height);
+		}
+		catch (const std::exception& ex)
+		{
+			WCORE_ERROR(
+				"failed to recreate swapchain: {}", ex.what());
+		}
 	}
 
 	void Renderer::render(const RenderFrame&)
