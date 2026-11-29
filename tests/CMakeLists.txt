@@ -32,12 +32,13 @@ endif()
 
 # Target
 add_executable(wgfx_tests
-	"smoke_test.cpp"
-	"version_test.cpp"
-	"window_test.cpp"
-	"renderer_test.cpp"
-	"vulkan_test.cpp"
-	"physical_device_test.cpp"
+	"src/smoke_test.cpp"
+	"src/version_test.cpp"
+	"src/window_test.cpp"
+	"src/renderer_test.cpp"
+	"src/vulkan_test.cpp"
+	"src/physical_device_test.cpp"
+	"src/frame_test.cpp"
 )
 
 target_include_directories(wgfx_tests PRIVATE 

@@ -3,6 +3,7 @@
 #include <memory>
 #include <string_view>
 
+#include <wgfx/frame.hpp>
 #include <wgfx/window.hpp>
 
 namespace wgfx
@@ -30,7 +31,15 @@ namespace wgfx
 		unsigned api_version() const noexcept;
 		bool has_surface() const noexcept;
 
-		void render();
+		// TODO: Data should be copied into renderer-owned storage
+		// in a later step; for now the handles are opaque IDs.
+		MeshHandle create_mesh(const MeshDesc& mesh);
+		void destroy_mesh(MeshHandle mesh);
+
+		MaterialHandle create_material(const MaterialDesc& material);
+		void destroy_material(MaterialHandle material);
+
+		void render(const RenderFrame& frame);
 
 	private:
 		struct Impl;

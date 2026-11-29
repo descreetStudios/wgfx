@@ -11,8 +11,9 @@ if(NOT TARGET glfw)
 endif()
 
 add_executable(wgfx_sandbox 
-	main.cpp
-	window.cpp
+	"src/main.cpp"
+	"src/window.cpp"
+	"src/scene.cpp"
 )
 
 target_link_libraries(wgfx_sandbox 

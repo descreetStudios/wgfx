@@ -50,6 +50,10 @@ namespace wgfx
 		}
 
 		vulkan::Context context;
+
+		u64 nextMesh{ 1 };
+		u64 nextMaterial{ 1 };
+		u64 nextTexture{ 1 };
 	};
 
 	Renderer::Renderer(std::unique_ptr<Impl> impl)
@@ -76,7 +80,27 @@ namespace wgfx
 		return mImpl->context.has_surface();
 	}
 
-	void Renderer::render()
+	MeshHandle Renderer::create_mesh(const MeshDesc&)
+	{
+		return MeshHandle{ mImpl->nextMesh++ };
+	}
+
+	void Renderer::destroy_mesh(MeshHandle)
+	{
+		// TODO: Destroy GPU resource here;
+	}
+
+	MaterialHandle Renderer::create_material(const MaterialDesc&)
+	{
+		return MaterialHandle{ mImpl->nextMaterial++ };
+	}
+
+	void Renderer::destroy_material(MaterialHandle)
+	{
+		// TODO: Destroy GPU resource here;
+	}
+
+	void Renderer::render(const RenderFrame&)
 	{
 	}
 } // namespace wgfx
