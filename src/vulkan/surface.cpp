@@ -18,7 +18,7 @@ namespace wgfx::vulkan
 		const VkResult result{ platform::create_surface(
 			mInstance, window, &mSurface) };
 		if (result != VK_SUCCESS)
-			fail(result, "create_surface");
+			fail(result, "creating surface");
 	}
 
 	Surface::~Surface()

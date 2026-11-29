@@ -14,6 +14,7 @@ namespace wgfx::vulkan
 		: mInstance{ with_window_system(desc, window) }
 		, mDebug{ mInstance, default_messenger_info() }
 		, mSurface{ mInstance, window }
+		, mPhysicalDevice{ mInstance, mSurface.handle() }
 	{
 	}
 } // namespace wgfx::vulkan

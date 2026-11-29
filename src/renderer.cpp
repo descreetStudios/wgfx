@@ -33,12 +33,17 @@ namespace wgfx
 			const NativeWindow& window)
 			: context{ to_instance_desc(desc), window }
 		{
+			const auto& queues{ context.queues() };
 			WCORE_INFO(
-				"Vulkan context created (api: {}.{}.{}, "
-				"validation: {}, debug utils: {}, surface: {})",
+				"Vulkan context created (api: {}.{}.{}, device: {}, "
+				"graphics queue: {}, present queue: {}, validation: {}, "
+				"debug utils: {}, surface: {})",
 				VK_VERSION_MAJOR(context.api_version()),
 				VK_VERSION_MINOR(context.api_version()),
 				VK_VERSION_PATCH(context.api_version()),
+				context.device_name(),
+				queues.graphics ? static_cast<int>(*queues.graphics) : -1,
+				queues.present ? static_cast<int>(*queues.present) : -1,
 				context.validation_enabled(),
 				context.debug_utils_enabled(),
 				context.has_surface());

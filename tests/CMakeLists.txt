@@ -8,6 +8,13 @@ FetchContent_Declare(Catch2
 )
 FetchContent_MakeAvailable(Catch2)
 
+# Catch2 defaults to C++14 while the tests use C++20. Its std::string_view
+# support (CATCH_CONFIG_CPP17_STRING_VIEW) is auto-detected from the language
+# standard, so the library and the tests must agree. Without this, the test
+# translation unit declares StringMaker<std::string_view> but the Catch2
+# library is built without its definition, causing an unresolved symbol.
+target_compile_features(Catch2 PUBLIC cxx_std_17)
+
 if(NOT COMMAND catch_discover_tests)
 	set(_wgfx_catch_extras "")
 	if(DEFINED Catch2_SOURCE_DIR)
@@ -30,6 +37,7 @@ add_executable(wgfx_tests
 	"window_test.cpp"
 	"renderer_test.cpp"
 	"vulkan_test.cpp"
+	"physical_device_test.cpp"
 )
 
 target_include_directories(wgfx_tests PRIVATE 

@@ -26,6 +26,7 @@ target_sources(wgfx PRIVATE
     "src/vulkan/debug_messenger.cpp"
     "src/vulkan/context.cpp"
     "src/vulkan/surface.cpp"
+    "src/vulkan/physical_device.cpp"
 )
 
 # Version
