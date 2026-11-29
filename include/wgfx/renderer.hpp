@@ -30,6 +30,8 @@ namespace wgfx
 
 		unsigned api_version() const noexcept;
 		bool has_surface() const noexcept;
+		bool has_swapchain() const noexcept;
+		unsigned swapchain_image_count() const noexcept;
 
 		// TODO: Data should be copied into renderer-owned storage
 		// in a later step; for now the handles are opaque IDs.
@@ -39,6 +41,7 @@ namespace wgfx
 		MaterialHandle create_material(const MaterialDesc& material);
 		void destroy_material(MaterialHandle material);
 
+		void resize(unsigned width, unsigned height);
 		void render(const RenderFrame& frame);
 
 	private:

@@ -10,11 +10,11 @@
 
 #include <vulkan/vulkan.h>
 
-#include <vulkan/common.hpp>
-#include <vulkan/context.hpp>
-#include <vulkan/debug_messenger.hpp>
-#include <vulkan/instance.hpp>
-#include <vulkan/surface.hpp>
+#include "vulkan/common.hpp"
+#include "vulkan/context.hpp"
+#include "vulkan/debug_messenger.hpp"
+#include "vulkan/instance.hpp"
+#include "vulkan/surface.hpp"
 
 TEST_CASE("result names cover common VkResults", "[vulkan]")
 {

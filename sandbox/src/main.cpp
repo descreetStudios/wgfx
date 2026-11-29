@@ -18,6 +18,20 @@ static void on_glfw_error(int code,
 		code, description);
 }
 
+static void on_framebuffer_size(GLFWwindow* window,
+	int width, int height)
+{
+	auto* renderer = static_cast<wgfx::Renderer*>(
+		glfwGetWindowUserPointer(window));
+
+	if (renderer != nullptr)
+	{
+		renderer->resize(
+			static_cast<unsigned>(width),
+			static_cast<unsigned>(height));
+	}
+}
+
 int main()
 {
 	wcore::log::init();
@@ -64,6 +78,9 @@ int main()
 		glfwTerminate();
 		return 1;
 	}
+
+	glfwSetWindowUserPointer(window, renderer.get());
+	glfwSetFramebufferSizeCallback(window, on_framebuffer_size);
 
 	// Game Loop //
 	while (glfwWindowShouldClose(window) == GLFW_FALSE)

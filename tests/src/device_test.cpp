@@ -8,10 +8,10 @@
 
 #include <vulkan/vulkan.h>
 
-#include <vulkan/device.hpp>
-#include <vulkan/instance.hpp>
-#include <vulkan/physical_device.hpp>
-#include <vulkan/surface.hpp>
+#include "vulkan/device.hpp"
+#include "vulkan/instance.hpp"
+#include "vulkan/physical_device.hpp"
+#include "vulkan/surface.hpp"
 
 TEST_CASE("logical device exposes a graphics queue without a surface",
 	"[vulkan][gpu]")

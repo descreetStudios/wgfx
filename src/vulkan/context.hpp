@@ -9,6 +9,7 @@
 #include "device.hpp"
 #include "physical_device.hpp"
 #include "surface.hpp"
+#include "swapchain.hpp"
 
 namespace wgfx::vulkan
 {
@@ -43,6 +44,13 @@ namespace wgfx::vulkan
 			return mDevice.has_present_queue();
 		}
 
+		const Swapchain& swapchain() const noexcept { return mSwapchain; }
+		bool has_swapchain() const noexcept { return mSwapchain.valid(); }
+		void resize(unsigned width, unsigned height)
+		{
+			mSwapchain.recreate(width, height);
+		}
+
 	private:
 		// Destruction is reverse declaration order
 		Instance mInstance;
@@ -50,5 +58,6 @@ namespace wgfx::vulkan
 		Surface mSurface;
 		PhysicalDevice mPhysicalDevice;
 		Device mDevice;
+		Swapchain mSwapchain;
 	};
 } // namespace wgfx::vulkan

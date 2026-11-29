@@ -38,6 +38,9 @@ namespace wgfx::vulkan
 		}
 	};
 
+	SwapchainSupport query_swapchain_support(
+		VkPhysicalDevice device, VkSurfaceKHR surface);
+
 	std::string_view device_type_name(
 		VkPhysicalDeviceType type) noexcept;
 

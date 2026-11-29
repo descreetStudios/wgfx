@@ -15,5 +15,8 @@ namespace wgfx
 		WindowSystem system{};
 		void* display{ nullptr };
 		void* window{ nullptr };
+
+		unsigned width{ 0 };
+		unsigned height{ 0 };
 	};
 } // namespace wgfx

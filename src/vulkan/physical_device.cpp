@@ -123,7 +123,7 @@ namespace wgfx::vulkan
 		return out;
 	}
 
-	static SwapchainSupport query_swapchain(
+	SwapchainSupport query_swapchain_support(
 		VkPhysicalDevice device, VkSurfaceKHR surface)
 	{
 		SwapchainSupport out;
@@ -203,7 +203,7 @@ namespace wgfx::vulkan
 				if (!has_extension(candidate, SwapchainExtensionName))
 					continue;
 
-				support = query_swapchain(candidate, surface);
+				support = query_swapchain_support(candidate, surface);
 				if (!support.adequate())
 					continue;
 			}

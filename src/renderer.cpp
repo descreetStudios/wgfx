@@ -47,6 +47,23 @@ namespace wgfx
 				context.validation_enabled(),
 				context.debug_utils_enabled(),
 				context.has_surface());
+
+			if (context.has_swapchain())
+			{
+				const vulkan::Swapchain& swapchain{
+					context.swapchain() };
+				WCORE_INFO(
+					"Vulkan swapchain ready ({}x{}, {} images, "
+					"format {})", swapchain.width(),
+					swapchain.height(), swapchain.image_count(),
+					static_cast<int>(swapchain.format()));
+			}
+			else
+			{
+				WCORE_INFO(
+					"Vulkan swapchain not created "
+					"(no surface or zero-sized window)");
+			}
 		}
 
 		vulkan::Context context;
@@ -80,6 +97,16 @@ namespace wgfx
 		return mImpl->context.has_surface();
 	}
 
+	bool Renderer::has_swapchain() const noexcept
+	{
+		return mImpl->context.has_swapchain();
+	}
+
+	unsigned Renderer::swapchain_image_count() const noexcept
+	{
+		return mImpl->context.swapchain().image_count();
+	}
+
 	MeshHandle Renderer::create_mesh(const MeshDesc&)
 	{
 		return MeshHandle{ mImpl->nextMesh++ };
@@ -98,6 +125,11 @@ namespace wgfx
 	void Renderer::destroy_material(MaterialHandle)
 	{
 		// TODO: Destroy GPU resource here;
+	}
+
+	void Renderer::resize(unsigned width, unsigned height)
+	{
+		mImpl->context.resize(width, height);
 	}
 
 	void Renderer::render(const RenderFrame&)

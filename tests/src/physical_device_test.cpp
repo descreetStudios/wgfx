@@ -8,10 +8,10 @@
 
 #include <vulkan/vulkan.h>
 
-#include <vulkan/context.hpp>
-#include <vulkan/instance.hpp>
-#include <vulkan/physical_device.hpp>
-#include <vulkan/surface.hpp>
+#include "vulkan/context.hpp"
+#include "vulkan/instance.hpp"
+#include "vulkan/physical_device.hpp"
+#include "vulkan/surface.hpp"
 
 TEST_CASE("physical device type names are stable", "[vulkan]")
 {

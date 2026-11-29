@@ -28,6 +28,7 @@ target_sources(wgfx PRIVATE
 	"src/vulkan/surface.cpp"
 	"src/vulkan/physical_device.cpp"
 	"src/vulkan/device.cpp"
+	"src/vulkan/swapchain.cpp"
 )
 
 # Version
