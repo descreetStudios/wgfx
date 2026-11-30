@@ -22,6 +22,15 @@ PRIVATE
 	glfw
 )
 
+if(APPLE)
+	target_sources(wgfx_sandbox PRIVATE "src/window.mm")
+	find_library(COCOA_LIBRARY Cocoa REQUIRED)
+	find_library(QUARTZCORE_LIBRARY QuartzCore REQUIRED)
+	target_link_libraries(wgfx_sandbox PRIVATE
+		${COCOA_LIBRARY}
+		${QUARTZCORE_LIBRARY})
+endif()
+
 if(WGFX_WINDOW_PLATFORM_DEFS)
 	target_compile_definitions(wgfx_sandbox PRIVATE 
 		${WGFX_WINDOW_PLATFORM_DEFS})

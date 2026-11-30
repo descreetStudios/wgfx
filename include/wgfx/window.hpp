@@ -7,7 +7,8 @@ namespace wgfx
 		Unknown,
 		Win32,
 		Xlib,
-		Wayland
+		Wayland,
+		MacOS
 	};
 
 	struct NativeWindow

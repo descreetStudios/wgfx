@@ -63,7 +63,11 @@ if(WIN32)
 	target_compile_definitions(wgfx PRIVATE
 		VK_USE_PLATFORM_WIN32_KHR)
 	add_compile_definitions(NOMINMAX)
-elseif(UNIX AND NOT APPLE)
+elseif(APPLE)
+	enable_language(OBJCXX)
+	target_compile_definitions(wgfx PRIVATE
+		VK_USE_PLATFORM_METAL_EXT)
+elseif(UNIX)
 	find_package(X11)
 	find_package(Wayland)
 

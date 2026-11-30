@@ -20,6 +20,10 @@ It builds on `wcore` and wraps Vulkan behind a clean C++20 API.
 - Vulkan SDK 1.3 or newer (`find_package(Vulkan)` must succeed)
 - Network access on the first configure (Catch2, `wcore` and VMA are fetched by CMake)
 
+On macOS, install the Xcode Command Line Tools (for the Cocoa and QuartzCore
+frameworks) and a Vulkan SDK that ships MoltenVK. Surfaces are created with
+`VK_EXT_metal_surface`; `NativeWindow::window` must hold a `CAMetalLayer*`.
+
 ## Get the source
 
 ```sh
@@ -29,8 +33,8 @@ cd wgfx
 
 ## Build
 
-The project ships with CMake presets for Windows and Linux, covering the
-common compilers and the `Debug`, `Release`, and `RelWithDebInfo` (`reldeb`)
+The project ships with CMake presets for Windows, Linux, and macOS, covering
+the common compilers and the `Debug`, `Release`, and `RelWithDebInfo` (`reldeb`)
 configurations. Each preset configures into its own directory,
 `build/<preset-name>`.
 
@@ -50,6 +54,10 @@ cmake --build --preset windows-msvc-debug
 # Linux / GCC
 cmake --preset linux-gcc-debug
 cmake --build --preset linux-gcc-debug
+
+# macOS / Clang
+cmake --preset macos-clang-debug
+cmake --build --preset macos-clang-debug
 ```
 
 Replace `debug` with `release` or `reldeb`, and the compiler prefix with one
@@ -59,13 +67,15 @@ of the supported toolchains:
 | --- | --- |
 | Windows | `windows-msvc-*`, `windows-clang-*`, `windows-mingw-*` |
 | Linux | `linux-gcc-*`, `linux-clang-*` |
+| macOS | `macos-clang-*` |
 
 The presets use the Ninja generator, so `ninja` and the selected compiler
 must be on `PATH`. On Windows, run from a **Developer PowerShell** or **x64
 Native Tools Command Prompt for Visual Studio** so that `cl` and the bundled
 `ninja.exe` are available; the Clang and MinGW presets require those
-toolchains to be installed. The Vulkan SDK must also be installed so that
-`find_package(Vulkan)` succeeds.
+toolchains to be installed. On macOS, the Xcode Command Line Tools provide
+`clang++`, Ninja, and the Cocoa/QuartzCore frameworks. The Vulkan SDK must
+also be installed on every platform so that `find_package(Vulkan)` succeeds.
 
 Or configure manually:
 

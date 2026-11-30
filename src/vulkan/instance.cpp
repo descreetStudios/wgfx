@@ -107,6 +107,12 @@ namespace wgfx::vulkan
 					VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME);
 				break;
 #endif
+#if defined(VK_USE_PLATFORM_METAL_EXT)
+			case WindowSystem::MacOS:
+				enabledExtensions.push_back(
+					VK_EXT_METAL_SURFACE_EXTENSION_NAME);
+				break;
+#endif
 			default:
 				break;
 			}

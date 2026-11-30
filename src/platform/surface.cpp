@@ -19,8 +19,15 @@ namespace wgfx::platform
 
 		*surface = VK_NULL_HANDLE;
 
+		// macOS uses a CAMetalLayer directly and has no separate display handle.
+		const bool needsDisplay{
+			window.system == WindowSystem::Win32 ||
+			window.system == WindowSystem::Xlib ||
+			window.system == WindowSystem::Wayland };
+
 		if (window.system == WindowSystem::Unknown ||
-			window.display == nullptr || window.window == nullptr)
+			window.window == nullptr ||
+			(needsDisplay && window.display == nullptr))
 			return VK_ERROR_INITIALIZATION_FAILED;
 
 		switch (window.system)
@@ -58,6 +65,17 @@ namespace wgfx::platform
 			info.display = static_cast<wl_display*>(window.display);
 			info.surface = static_cast<wl_surface*>(window.window);
 			return vkCreateWaylandSurfaceKHR(
+				instance, &info, nullptr, surface);
+		}
+#endif
+
+#if defined(VK_USE_PLATFORM_METAL_EXT)
+		case WindowSystem::MacOS:
+		{
+			VkMetalSurfaceCreateInfoEXT info{};
+			info.sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
+			info.pLayer = window.window;
+			return vkCreateMetalSurfaceEXT(
 				instance, &info, nullptr, surface);
 		}
 #endif

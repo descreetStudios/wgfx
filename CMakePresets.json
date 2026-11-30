@@ -64,6 +64,17 @@
         "CMAKE_CXX_COMPILER": "clang++"
       }
     },
+    {
+      "name": "macos-clang-base",
+      "hidden": true,
+      "inherits": "base",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_OBJCXX_COMPILER": "clang++"
+      }
+    },
 
     {
       "name": "windows-msvc-debug",
@@ -173,6 +184,28 @@
       "inherits": "linux-clang-base",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+
+    {
+      "name": "macos-clang-debug",
+      "displayName": "macOS / Clang / Debug",
+      "inherits": "macos-clang-base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "macos-clang-release",
+      "displayName": "macOS / Clang / Release",
+      "inherits": "macos-clang-base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "macos-clang-reldeb",
+      "displayName": "macOS / Clang / RelWithDebInfo",
+      "inherits": "macos-clang-base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
     }
   ],
   "buildPresets": [
@@ -194,6 +227,10 @@
 
     { "name": "linux-clang-debug", "configurePreset": "linux-clang-debug" },
     { "name": "linux-clang-release", "configurePreset": "linux-clang-release" },
-    { "name": "linux-clang-reldeb", "configurePreset": "linux-clang-reldeb" }
+    { "name": "linux-clang-reldeb", "configurePreset": "linux-clang-reldeb" },
+
+    { "name": "macos-clang-debug", "configurePreset": "macos-clang-debug" },
+    { "name": "macos-clang-release", "configurePreset": "macos-clang-release" },
+    { "name": "macos-clang-reldeb", "configurePreset": "macos-clang-reldeb" }
   ]
 }
