@@ -1,8 +1,11 @@
 #include "pipeline.hpp"
 
+#include <cstddef>
 #include <iterator>
 
 #include <wcore/types.hpp>
+
+#include <wgfx/frame.hpp>
 
 #include "common.hpp"
 #include "triangle_frag.hpp"
@@ -82,8 +85,27 @@ namespace wgfx::vulkan
 			stages[1].module = frag;
 			stages[1].pName = "main";
 
+			const VkVertexInputBindingDescription binding{
+				0,
+				static_cast<u32>(sizeof(wgfx::Vertex)),
+				VK_VERTEX_INPUT_RATE_VERTEX };
+
+			const VkVertexInputAttributeDescription attributes[]{
+				{ 0, 0, VK_FORMAT_R32G32B32_SFLOAT,
+					static_cast<u32>(offsetof(wgfx::Vertex, position)) },
+				{ 1, 0, VK_FORMAT_R32G32B32_SFLOAT,
+					static_cast<u32>(offsetof(wgfx::Vertex, normal)) },
+				{ 2, 0, VK_FORMAT_R32G32_SFLOAT,
+					static_cast<u32>(offsetof(wgfx::Vertex, uv)) }
+			};
+
 			VkPipelineVertexInputStateCreateInfo vertexInput{
 				VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+			vertexInput.vertexBindingDescriptionCount = 1;
+			vertexInput.pVertexBindingDescriptions = &binding;
+			vertexInput.vertexAttributeDescriptionCount =
+				static_cast<u32>(std::size(attributes));
+			vertexInput.pVertexAttributeDescriptions = attributes;
 
 			VkPipelineInputAssemblyStateCreateInfo inputAssembly{
 				VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
@@ -180,7 +202,6 @@ namespace wgfx::vulkan
 			throw;
 		}
 
-		// The pipeline has its own compiled copy now.
 		vkDestroyShaderModule(device, frag, nullptr);
 		vkDestroyShaderModule(device, vert, nullptr);
 	}

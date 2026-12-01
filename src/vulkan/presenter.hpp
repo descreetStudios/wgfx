@@ -2,6 +2,7 @@
 
 #include <array>
 #include <vector>
+#include <span>
 
 #include "pipeline.hpp"
 
@@ -9,6 +10,13 @@ namespace wgfx::vulkan
 {
 	class Context;
 	class Swapchain;
+
+	struct DrawItem
+	{
+		VkBuffer vertexBuffer{ VK_NULL_HANDLE };
+		VkBuffer indexBuffer{ VK_NULL_HANDLE };
+		unsigned indexCount{ 0 };
+	};
 
 	class Presenter
 	{
@@ -33,7 +41,8 @@ namespace wgfx::vulkan
 		void recreate(const Context& context);
 
 		VkResult render(const Context& context,
-			VkClearColorValue clearColor) noexcept;
+			VkClearColorValue clearColor,
+			std::span<const DrawItem> draws) noexcept;
 
 		void wait_idle() const noexcept;
 
@@ -43,7 +52,8 @@ namespace wgfx::vulkan
 		void create_command_buffers();
 		void create_render_finished_semaphores(unsigned imageCount);
 		void record(unsigned frame, const Swapchain& swapchain,
-			unsigned imageIndex, VkClearColorValue clearColor) noexcept;
+			unsigned imageIndex, VkClearColorValue clearColor,
+			std::span<const DrawItem> draws) noexcept;
 		void destroy_swapchain_resources() noexcept;
 		void destroy() noexcept;
 

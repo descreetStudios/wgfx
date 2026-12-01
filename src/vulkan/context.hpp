@@ -10,6 +10,7 @@
 #include "physical_device.hpp"
 #include "surface.hpp"
 #include "swapchain.hpp"
+#include "allocator.hpp"
 
 namespace wgfx::vulkan
 {
@@ -44,6 +45,8 @@ namespace wgfx::vulkan
 			return mDevice.has_present_queue();
 		}
 
+		const Allocator& allocator() const noexcept { return mAllocator; }
+
 		const Swapchain& swapchain() const noexcept { return mSwapchain; }
 		bool has_swapchain() const noexcept { return mSwapchain.valid(); }
 		void resize(unsigned width, unsigned height)
@@ -58,6 +61,7 @@ namespace wgfx::vulkan
 		Surface mSurface;
 		PhysicalDevice mPhysicalDevice;
 		Device mDevice;
+		Allocator mAllocator;
 		Swapchain mSwapchain;
 	};
 } // namespace wgfx::vulkan

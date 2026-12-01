@@ -16,6 +16,7 @@ namespace wgfx::vulkan
 		, mSurface{ mInstance, window }
 		, mPhysicalDevice{ mInstance, mSurface.handle() }
 		, mDevice{ mPhysicalDevice, mSurface.handle() }
+		, mAllocator{ mInstance, mPhysicalDevice, mDevice }
 		, mSwapchain{ mPhysicalDevice, mDevice,
 			mSurface.handle(), window.width, window.height }
 	{

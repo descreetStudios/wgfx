@@ -3,12 +3,15 @@
 #include <string>
 #include <utility>
 #include <exception>
+#include <unordered_map>
+#include <vector>
 
 #include <wcore/log.hpp>
 
 #include "vulkan/common.hpp"
 #include "vulkan/context.hpp"
 #include "vulkan/presenter.hpp"
+#include "vulkan/mesh.hpp"
 
 namespace wgfx
 {
@@ -74,6 +77,7 @@ namespace wgfx
 		}
 
 		vulkan::Context context;
+		std::unordered_map<u64, vulkan::Mesh> meshes;
 		vulkan::Presenter presenter;
 
 		unsigned width{ 0 };
@@ -129,14 +133,27 @@ namespace wgfx
 		mImpl->clearColor = color;
 	}
 
-	MeshHandle Renderer::create_mesh(const MeshDesc&)
+	MeshHandle Renderer::create_mesh(const MeshDesc& mesh)
 	{
-		return MeshHandle{ mImpl->nextMesh++ };
+		const u64 id{ mImpl->nextMesh };
+
+		mImpl->meshes.try_emplace(id,
+			mImpl->context.allocator(),
+			mImpl->context.graphics_queue(),
+			mImpl->context.queues().graphics.value_or(0),
+			mesh.vertices, mesh.indices);
+
+		++mImpl->nextMesh;
+		return MeshHandle{ id };
 	}
 
-	void Renderer::destroy_mesh(MeshHandle)
+	void Renderer::destroy_mesh(MeshHandle mesh)
 	{
-		// TODO: Destroy GPU resource here;
+		if (!mesh)
+			return;
+
+		mImpl->presenter.wait_idle();
+		mImpl->meshes.erase(mesh.id);
 	}
 
 	MaterialHandle Renderer::create_material(const MaterialDesc&)
@@ -167,7 +184,7 @@ namespace wgfx
 		}
 	}
 
-	void Renderer::render(const RenderFrame&)
+	void Renderer::render(const RenderFrame& frame)
 	{
 		if (mImpl->presenter.needs_recreate())
 			resize(mImpl->width, mImpl->height);
@@ -179,8 +196,23 @@ namespace wgfx
 		clear.float32[2] = color.b;
 		clear.float32[3] = color.a;
 
+		std::vector<vulkan::DrawItem> draws;
+		draws.reserve(frame.items.size());
+
+		for (const RenderItem& item : frame.items)
+		{
+			const auto it{ mImpl->meshes.find(item.mesh.id) };
+			if (it == mImpl->meshes.end())
+				continue;
+
+			draws.push_back({
+				it->second.vertex_buffer(),
+				it->second.index_buffer(),
+				it->second.index_count() });
+		}
+
 		const VkResult result{ mImpl->presenter.render(
-			mImpl->context, clear) };
+			mImpl->context, clear, draws) };
 
 		if (result != VK_SUCCESS &&
 			result != VK_SUBOPTIMAL_KHR &&

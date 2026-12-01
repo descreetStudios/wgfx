@@ -31,6 +31,9 @@ target_sources(wgfx PRIVATE
 	"src/vulkan/swapchain.cpp"
 	"src/vulkan/presenter.cpp"
 	"src/vulkan/pipeline.cpp"
+	"src/vulkan/allocator.cpp"
+	"src/vulkan/buffer.cpp"
+	"src/vulkan/mesh.cpp"
 )
 
 # Version

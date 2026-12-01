@@ -43,7 +43,7 @@ add_executable(wgfx_tests
 	"src/frame_test.cpp"
 )
 
-target_include_directories(wgfx_tests PRIVATE 
+target_include_directories(wgfx_tests PRIVATE
 	${PROJECT_SOURCE_DIR}/src)
 
 target_compile_definitions(wgfx_tests PRIVATE
@@ -55,6 +55,7 @@ target_compile_definitions(wgfx_tests PRIVATE
 
 target_link_libraries(wgfx_tests PRIVATE
 	wgfx::wgfx
+	VulkanMemoryAllocator
 	Catch2::Catch2WithMain
 	Vulkan::Vulkan
 )

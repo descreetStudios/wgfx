@@ -1,5 +1,6 @@
 #include <exception>
 #include <memory>
+#include <vector>
 
 #include <wcore/log.hpp>
 #include <wcore/version.hpp>
@@ -83,13 +84,34 @@ int main()
 	glfwSetWindowUserPointer(window, renderer.get());
 	glfwSetFramebufferSizeCallback(window, on_framebuffer_size);
 
+	// Setup Resources //
+	const std::vector<wgfx::Vertex> vertices{
+		{ { -0.5f, -0.5f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 0.0f, 0.0f } },
+		{ { 0.5f, -0.5f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 1.0f, 0.0f } },
+		{ { -0.5f,  0.5f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 0.0f, 1.0f } },
+		{ { 0.5f,  0.5f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 1.0f, 1.0f } }
+	};
+	const std::vector<u32> indices{ 0, 1, 2, 2, 1, 3 };
+
+	const wgfx::MeshHandle mesh{
+		renderer->create_mesh({ vertices, indices }) };
+	const wgfx::MaterialHandle material{
+		renderer->create_material({}) };
+
+	std::vector<wgfx::RenderItem> items{
+		{ mesh, material, glm::mat4{ 1.0f } }
+	};
+
 	// Game Loop //
 	while (glfwWindowShouldClose(window) == GLFW_FALSE)
 	{
 		glfwPollEvents();
-		// Don't spin CPU to 100% without presentation.
+		// Don't spin CPU to 100%.
 		glfwWaitEventsTimeout(1.0 / 60.0);
-		renderer->render({});
+
+		wgfx::RenderFrame frame;
+		frame.items = items;
+		renderer->render(frame);
 	}
 
 	// Cleanup //

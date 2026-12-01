@@ -132,7 +132,8 @@ namespace wgfx::vulkan
 	}
 
 	void Presenter::record(unsigned frame, const Swapchain& swapchain,
-		unsigned imageIndex, VkClearColorValue clearColor) noexcept
+		unsigned imageIndex, VkClearColorValue clearColor,
+		std::span<const DrawItem> draws) noexcept
 	{
 		const VkCommandBuffer cmd{ mCommands[frame] };
 		vkResetCommandBuffer(cmd, 0);
@@ -196,7 +197,25 @@ namespace wgfx::vulkan
 
 		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 			mPipeline.handle());
-		vkCmdDraw(cmd, 3, 1, 0, 0);
+
+		const VkDeviceSize vertexOffset{ 0 };
+
+		for (const DrawItem& draw : draws)
+		{
+			if (draw.vertexBuffer == VK_NULL_HANDLE ||
+				draw.indexBuffer == VK_NULL_HANDLE ||
+				draw.indexCount == 0)
+			{
+				continue;
+			}
+
+			vkCmdBindVertexBuffers(cmd, 0, 1,
+				&draw.vertexBuffer, &vertexOffset);
+			vkCmdBindIndexBuffer(cmd, draw.indexBuffer,
+				0, VK_INDEX_TYPE_UINT32);
+			vkCmdDrawIndexed(cmd, draw.indexCount,
+				1, 0, 0, 0);
+		}
 
 		vkCmdEndRendering(cmd);
 
@@ -220,7 +239,8 @@ namespace wgfx::vulkan
 	}
 
 	VkResult Presenter::render(const Context& context,
-		VkClearColorValue clearColor) noexcept
+		VkClearColorValue clearColor,
+		std::span<const DrawItem> draws) noexcept
 	{
 		if (!valid() || mPresent == VK_NULL_HANDLE)
 			return VK_SUCCESS;
@@ -233,10 +253,6 @@ namespace wgfx::vulkan
 		VkResult result{ vkWaitForFences(
 			mDevice, 1, &fence, VK_TRUE,
 			std::numeric_limits<u64>::max()) };
-		if (result != VK_SUCCESS)
-			return result;
-
-		result = vkResetFences(mDevice, 1, &fence);
 		if (result != VK_SUCCESS)
 			return result;
 
@@ -265,7 +281,7 @@ namespace wgfx::vulkan
 			return VK_ERROR_OUT_OF_DATE_KHR;
 		}
 
-		record(frame, swapchain, imageIndex, clearColor);
+		record(frame, swapchain, imageIndex, clearColor, draws);
 
 		const VkSemaphore waitSemaphores[]{ mImageAvailable[frame] };
 		const VkPipelineStageFlags waitStages[]{
@@ -273,6 +289,10 @@ namespace wgfx::vulkan
 		const VkSemaphore signalSemaphores[]{
 			mRenderFinished[imageIndex] };
 		const VkCommandBuffer commands[]{ mCommands[frame] };
+
+		result = vkResetFences(mDevice, 1, &fence);
+		if (result != VK_SUCCESS)
+			return result;
 
 		VkSubmitInfo submit{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
 		submit.waitSemaphoreCount = 1;
@@ -307,6 +327,7 @@ namespace wgfx::vulkan
 
 		return result;
 	}
+
 	void Presenter::destroy_swapchain_resources() noexcept
 	{
 		mPipeline.destroy();

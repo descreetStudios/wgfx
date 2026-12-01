@@ -25,6 +25,7 @@ TEST_CASE("renderer creates an instance with a default native window",
 	REQUIRE_FALSE(renderer->has_surface());
 	REQUIRE(renderer->api_version() != 0u);
 	REQUIRE_NOTHROW(renderer->render({}));
+	REQUIRE_NOTHROW(renderer->render({}));
 }
 
 #if defined(_WIN32)
