@@ -144,20 +144,28 @@ int main()
 	const wgfx::MaterialHandle material{
 		renderer->create_material({}) };
 
+	const glm::vec3 eye{ 0.0f, 0.0f, 3.0f };
+	const glm::vec3 target{ 0.0f };
+	const glm::vec3 up{ 0.0f, 1.0f, 0.0f };
+
 	std::vector<wgfx::RenderItem> items{
 		{ mesh, material, glm::mat4{ 1.0f } }
 	};
 
-	const glm::vec3 eye{ 0.0f, 0.0f, 3.0f };
-	const glm::vec3 target{ 0.0f };
-	const glm::vec3 up{ 0.0f, 1.0f, 0.0f };
+	wgfx::RenderFrame frame;
+	frame.camera.position = eye;
+	frame.items = items;
 
 	// Game Loop //
 	while (glfwWindowShouldClose(window) == GLFW_FALSE)
 	{
 		glfwPollEvents();
-		// Don't spin CPU to 100%.
-		glfwWaitEventsTimeout(1.0 / 60.0);
+
+		if (glfwGetWindowAttrib(window, GLFW_ICONIFIED) != 0)
+		{
+			glfwWaitEvents();
+			continue;
+		}
 
 		const float time{ static_cast<float>(glfwGetTime()) };
 
@@ -175,12 +183,9 @@ int main()
 			static_cast<float>(width) / static_cast<float>(height) :
 			1.0f };
 
-		wgfx::RenderFrame frame;
 		frame.camera.view = glm::lookAt(eye, target, up);
 		frame.camera.projection = glm::perspective(
 			glm::radians(60.0f), aspect, 0.1f, 100.0f);
-		frame.camera.position = eye;
-		frame.items = items;
 		renderer->render(frame);
 	}
 

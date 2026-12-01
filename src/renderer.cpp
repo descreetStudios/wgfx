@@ -79,6 +79,7 @@ namespace wgfx
 		vulkan::Context context;
 		std::unordered_map<u64, vulkan::Mesh> meshes;
 		vulkan::Presenter presenter;
+		std::vector<vulkan::DrawItem> draws;
 
 		unsigned width{ 0 };
 		unsigned height{ 0 };
@@ -196,8 +197,11 @@ namespace wgfx
 		clear.float32[2] = color.b;
 		clear.float32[3] = color.a;
 
-		std::vector<vulkan::DrawItem> draws;
-		draws.reserve(frame.items.size());
+		std::vector<vulkan::DrawItem>& draws{ mImpl->draws };
+		draws.clear();
+
+		if (draws.capacity() < frame.items.size())
+			draws.reserve(frame.items.size());
 
 		const glm::mat4 viewProjection{
 			frame.camera.projection * frame.camera.view };
