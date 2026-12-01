@@ -36,10 +36,11 @@ namespace wgfx::vulkan
 
 			if (context.has_swapchain())
 			{
-				create_render_pass(context.swapchain().format());
-				create_framebuffers(context.swapchain());
+				const Swapchain& swapchain{ context.swapchain() };
+				create_command_buffers();
+				mPipeline.create(mDevice, swapchain.format());
 				create_render_finished_semaphores(
-					context.swapchain().image_count());
+					swapchain.image_count());
 			}
 		}
 		catch (...)
@@ -94,90 +95,8 @@ namespace wgfx::vulkan
 				"for a swapchain with no images");
 	}
 
-	void Presenter::create_render_pass(VkFormat format)
+	void Presenter::create_command_buffers()
 	{
-		VkAttachmentDescription color{};
-		color.format = format;
-		color.samples = VK_SAMPLE_COUNT_1_BIT;
-		color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-		color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-		color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-		color.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		color.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-
-		const VkAttachmentReference colorRef{
-			0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
-
-		VkSubpassDescription subpass{};
-		subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-		subpass.colorAttachmentCount = 1;
-		subpass.pColorAttachments = &colorRef;
-
-		VkSubpassDependency acquire{};
-		acquire.srcSubpass = VK_SUBPASS_EXTERNAL;
-		acquire.dstSubpass = 0;
-		acquire.srcStageMask =
-			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-		acquire.srcAccessMask = 0;
-		acquire.dstStageMask =
-			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-		acquire.dstAccessMask =
-			VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-
-		VkSubpassDependency release{};
-		release.srcSubpass = 0;
-		release.dstSubpass = VK_SUBPASS_EXTERNAL;
-		release.srcStageMask =
-			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-		release.srcAccessMask =
-			VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-		release.dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-		release.dstAccessMask = 0;
-
-		const VkSubpassDependency dependencies[]{ acquire, release };
-
-		VkRenderPassCreateInfo info{
-			VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
-		info.attachmentCount = 1;
-		info.pAttachments = &color;
-		info.subpassCount = 1;
-		info.pSubpasses = &subpass;
-		info.dependencyCount = 2;
-		info.pDependencies = dependencies;
-
-		const VkResult result{ vkCreateRenderPass(
-			mDevice, &info, nullptr, &mRenderPass) };
-		if (result != VK_SUCCESS)
-			fail(result, "vkCreateRenderPass");
-	}
-
-	void Presenter::create_framebuffers(const Swapchain& swapchain)
-	{
-		for (VkImageView view : swapchain.image_views())
-		{
-			VkFramebufferCreateInfo info{
-				VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
-			info.renderPass = mRenderPass;
-			info.attachmentCount = 1;
-			info.pAttachments = &view;
-			info.width = swapchain.width();
-			info.height = swapchain.height();
-			info.layers = 1;
-
-			VkFramebuffer framebuffer{ VK_NULL_HANDLE };
-			const VkResult result{ vkCreateFramebuffer(
-				mDevice, &info, nullptr, &framebuffer) };
-			if (result != VK_SUCCESS)
-				fail(result, "vkCreateFramebuffer");
-
-			mFramebuffers.push_back(framebuffer);
-		}
-
-		if (mFramebuffers.empty())
-			fail(VK_ERROR_INITIALIZATION_FAILED,
-				"creating framebuffers for a swapchain with no images");
-
 		const VkCommandPoolCreateInfo poolInfo{
 			VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
 			nullptr,
@@ -223,21 +142,80 @@ namespace wgfx::vulkan
 			nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr };
 		vkBeginCommandBuffer(cmd, &begin);
 
+		VkImageMemoryBarrier toColor{
+			VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+		toColor.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		toColor.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		toColor.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		toColor.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		toColor.image = swapchain.images()[imageIndex];
+		toColor.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		toColor.subresourceRange.baseMipLevel = 0;
+		toColor.subresourceRange.levelCount = 1;
+		toColor.subresourceRange.baseArrayLayer = 0;
+		toColor.subresourceRange.layerCount = 1;
+		toColor.srcAccessMask = 0;
+		toColor.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+		vkCmdPipelineBarrier(cmd,
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+			0, 0, nullptr, 0, nullptr, 1, &toColor);
+
 		VkClearValue clear{};
 		clear.color = clearColor;
 
-		VkRenderPassBeginInfo renderPassInfo{
-			VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
-		renderPassInfo.renderPass = mRenderPass;
-		renderPassInfo.framebuffer = mFramebuffers[imageIndex];
-		renderPassInfo.renderArea.offset = { 0, 0 };
-		renderPassInfo.renderArea.extent = swapchain.extent();
-		renderPassInfo.clearValueCount = 1;
-		renderPassInfo.pClearValues = &clear;
+		VkRenderingAttachmentInfo colorAttachment{
+			VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+		colorAttachment.imageView = swapchain.image_views()[imageIndex];
+		colorAttachment.imageLayout =
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		colorAttachment.clearValue = clear;
 
-		vkCmdBeginRenderPass(cmd, &renderPassInfo,
-			VK_SUBPASS_CONTENTS_INLINE);
-		vkCmdEndRenderPass(cmd);
+		VkRenderingInfo rendering{
+			VK_STRUCTURE_TYPE_RENDERING_INFO };
+		rendering.renderArea.offset = { 0, 0 };
+		rendering.renderArea.extent = swapchain.extent();
+		rendering.layerCount = 1;
+		rendering.colorAttachmentCount = 1;
+		rendering.pColorAttachments = &colorAttachment;
+
+		vkCmdBeginRendering(cmd, &rendering);
+
+		VkViewport viewport{};
+		viewport.width = static_cast<float>(swapchain.width());
+		viewport.height = static_cast<float>(swapchain.height());
+		viewport.minDepth = 0.0f;
+		viewport.maxDepth = 1.0f;
+		vkCmdSetViewport(cmd, 0, 1, &viewport);
+
+		VkRect2D scissor{ { 0, 0 }, swapchain.extent() };
+		vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+			mPipeline.handle());
+		vkCmdDraw(cmd, 3, 1, 0, 0);
+
+		vkCmdEndRendering(cmd);
+
+		VkImageMemoryBarrier toPresent{
+			VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+		toPresent.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		toPresent.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		toPresent.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		toPresent.image = swapchain.images()[imageIndex];
+		toPresent.subresourceRange = toColor.subresourceRange;
+		toPresent.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		toPresent.dstAccessMask = 0;
+
+		vkCmdPipelineBarrier(cmd,
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+			VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+			0, 0, nullptr, 0, nullptr, 1, &toPresent);
+
 		vkEndCommandBuffer(cmd);
 	}
 
@@ -247,6 +225,8 @@ namespace wgfx::vulkan
 		if (!valid() || mPresent == VK_NULL_HANDLE)
 			return VK_SUCCESS;
 
+		const Swapchain& swapchain{ context.swapchain() };
+
 		const unsigned frame{ mFrame };
 		const VkFence fence{ mInFlight[frame] };
 
@@ -255,13 +235,14 @@ namespace wgfx::vulkan
 			std::numeric_limits<u64>::max()) };
 		if (result != VK_SUCCESS)
 			return result;
+
 		result = vkResetFences(mDevice, 1, &fence);
 		if (result != VK_SUCCESS)
 			return result;
 
 		u32 imageIndex{ 0 };
 		result = vkAcquireNextImageKHR(mDevice,
-			context.swapchain().handle(),
+			swapchain.handle(),
 			std::numeric_limits<u64>::max(),
 			mImageAvailable[frame], VK_NULL_HANDLE, &imageIndex);
 
@@ -276,14 +257,15 @@ namespace wgfx::vulkan
 		if (result == VK_SUBOPTIMAL_KHR)
 			mNeedsRecreate = true;
 
-		if (static_cast<size_t>(imageIndex) >= mFramebuffers.size() ||
+		if (static_cast<size_t>(imageIndex) >=
+			swapchain.image_views().size() ||
 			static_cast<size_t>(imageIndex) >= mRenderFinished.size())
 		{
 			mNeedsRecreate = true;
 			return VK_ERROR_OUT_OF_DATE_KHR;
 		}
 
-		record(frame, context.swapchain(), imageIndex, clearColor);
+		record(frame, swapchain, imageIndex, clearColor);
 
 		const VkSemaphore waitSemaphores[]{ mImageAvailable[frame] };
 		const VkPipelineStageFlags waitStages[]{
@@ -308,12 +290,12 @@ namespace wgfx::vulkan
 			return result;
 		}
 
-		const VkSwapchainKHR swapchain{ context.swapchain().handle() };
+		const VkSwapchainKHR handle{ swapchain.handle() };
 		VkPresentInfoKHR present{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
 		present.waitSemaphoreCount = 1;
 		present.pWaitSemaphores = signalSemaphores;
 		present.swapchainCount = 1;
-		present.pSwapchains = &swapchain;
+		present.pSwapchains = &handle;
 		present.pImageIndices = &imageIndex;
 
 		result = vkQueuePresentKHR(mPresent, &present);
@@ -325,16 +307,13 @@ namespace wgfx::vulkan
 
 		return result;
 	}
-
 	void Presenter::destroy_swapchain_resources() noexcept
 	{
+		mPipeline.destroy();
+
 		for (VkSemaphore semaphore : mRenderFinished)
 			vkDestroySemaphore(mDevice, semaphore, nullptr);
 		mRenderFinished.clear();
-
-		for (VkFramebuffer framebuffer : mFramebuffers)
-			vkDestroyFramebuffer(mDevice, framebuffer, nullptr);
-		mFramebuffers.clear();
 
 		mCommands.clear();
 
@@ -342,11 +321,6 @@ namespace wgfx::vulkan
 		{
 			vkDestroyCommandPool(mDevice, mCommandPool, nullptr);
 			mCommandPool = VK_NULL_HANDLE;
-		}
-		if (mRenderPass != VK_NULL_HANDLE)
-		{
-			vkDestroyRenderPass(mDevice, mRenderPass, nullptr);
-			mRenderPass = VK_NULL_HANDLE;
 		}
 	}
 

@@ -30,6 +30,7 @@ target_sources(wgfx PRIVATE
 	"src/vulkan/device.cpp"
 	"src/vulkan/swapchain.cpp"
 	"src/vulkan/presenter.cpp"
+	"src/vulkan/pipeline.cpp"
 )
 
 # Version
@@ -107,6 +108,31 @@ target_compile_options(wgfx PRIVATE
 # For Linux/macOS shared modules
 set_target_properties(wgfx
 	PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Shaders
+include(cmake/shaders.cmake)
+
+wgfx_compile_shader(
+	"${CMAKE_CURRENT_SOURCE_DIR}/shaders/triangle.vert"
+	wgfx_triangle_vert WGFX_TRIANGLE_VERT_HEADER)
+
+wgfx_compile_shader(
+	"${CMAKE_CURRENT_SOURCE_DIR}/shaders/triangle.frag"
+	wgfx_triangle_frag WGFX_TRIANGLE_FRAG_HEADER)
+
+add_custom_target(wgfx_shaders
+	DEPENDS
+		${WGFX_TRIANGLE_VERT_HEADER}
+		${WGFX_TRIANGLE_FRAG_HEADER})
+
+add_dependencies(wgfx wgfx_shaders)
+
+target_sources(wgfx PRIVATE
+	${WGFX_TRIANGLE_VERT_HEADER}
+	${WGFX_TRIANGLE_FRAG_HEADER})
+
+target_include_directories(wgfx PRIVATE
+	"${WGFX_SHADER_OUTPUT_DIR}")
 
 # Tests
 if(WGFX_BUILD_TESTS)

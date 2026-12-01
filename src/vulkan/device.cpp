@@ -71,8 +71,35 @@ namespace wgfx::vulkan
 		if (wantsPresent)
 			extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
-		// No optional features are needed yet.
-		VkPhysicalDeviceFeatures features{};
+		if (physical.properties().apiVersion < VK_API_VERSION_1_3)
+		{
+			fail(VK_ERROR_FEATURE_NOT_PRESENT,
+				"vulkan 1.3 for dynamic rendering");
+		}
+
+		VkPhysicalDeviceVulkan13Features supported13{};
+		supported13.sType =
+			VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+
+		VkPhysicalDeviceFeatures2 supported{};
+		supported.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		supported.pNext = &supported13;
+		vkGetPhysicalDeviceFeatures2(physical.handle(), &supported);
+
+		if (supported13.dynamicRendering != VK_TRUE)
+		{
+			fail(VK_ERROR_FEATURE_NOT_PRESENT,
+				"dynamic rendering");
+		}
+
+		VkPhysicalDeviceVulkan13Features enabled13{};
+		enabled13.sType =
+			VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+		enabled13.dynamicRendering = VK_TRUE;
+
+		VkPhysicalDeviceFeatures2 enabled{};
+		enabled.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		enabled.pNext = &enabled13;
 
 		VkDeviceCreateInfo info{ 
 			VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
@@ -82,7 +109,7 @@ namespace wgfx::vulkan
 		info.enabledExtensionCount = 
 			static_cast<u32>(extensions.size());
 		info.ppEnabledExtensionNames = extensions.data();
-		info.pEnabledFeatures = &features;
+		info.pNext = &enabled;
 
 		VkDevice device{ VK_NULL_HANDLE };
 		const VkResult result{ vkCreateDevice(
@@ -122,7 +149,8 @@ namespace wgfx::vulkan
 
 		WCORE_INFO(
 			"Vulkan logical device created (graphics family: {}, "
-			"present family: {}, swapchain: {})",
+			"present family: {}, swapchain: {}, "
+			"dynamic rendering: true)",
 			*families.graphics,
 			families.present
 			? static_cast<int>(*families.present) : -1,

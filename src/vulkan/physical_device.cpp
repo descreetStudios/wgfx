@@ -202,6 +202,9 @@ namespace wgfx::vulkan
 	{
 		const auto devices = enumerate_devices(instance.handle());
 
+		const bool instanceSupports13{
+			instance.api_version() >= VK_API_VERSION_1_3 };
+
 		int bestScore{ -1 };
 
 		for (VkPhysicalDevice candidate : devices)
@@ -232,6 +235,10 @@ namespace wgfx::vulkan
 
 			VkPhysicalDeviceProperties properties{};
 			vkGetPhysicalDeviceProperties(candidate, &properties);
+
+			if (!instanceSupports13 ||
+				properties.apiVersion < VK_API_VERSION_1_3)
+				continue;
 
 			const int candidateScore{ score(properties.deviceType) };
 			if (candidateScore <= bestScore)
