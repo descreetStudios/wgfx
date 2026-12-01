@@ -3,6 +3,8 @@
 #include <memory>
 #include <string_view>
 
+#include <glm/glm.hpp>
+
 #include <wgfx/frame.hpp>
 #include <wgfx/window.hpp>
 
@@ -14,6 +16,7 @@ namespace wgfx
 		std::string_view engineName{ "wgfx" };
 		unsigned appVersion{ 1 };
 		bool enableValidation{ true };
+		glm::vec4 clearColor{ 0.05f, 0.06f, 0.09f, 1.0f };
 	};
 
 	class Renderer
@@ -32,6 +35,9 @@ namespace wgfx
 		bool has_surface() const noexcept;
 		bool has_swapchain() const noexcept;
 		unsigned swapchain_image_count() const noexcept;
+
+		glm::vec4 clear_color() const noexcept;
+		void set_clear_color(glm::vec4 color) noexcept;
 
 		// TODO: Data should be copied into renderer-owned storage
 		// in a later step; for now the handles are opaque IDs.

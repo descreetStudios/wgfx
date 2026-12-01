@@ -95,7 +95,7 @@ Studio).
 | `WGFX_BUILD_TESTS` | `ON` when top-level | Build the test suite |
 | `WGFX_BUILD_SANDBOX` | `ON` when top-level | Build the sandbox |
 
-When `wgfx` is added as a subdirectory of another project, tests and the sandbox default to `OFF`, so the parent build is not affected. If the sibling `wcore` and `wplatform` checkouts are not present, they are fetched from GitHub.
+When `wgfx` is added as a subdirectory of another project, tests and the sandbox default to `OFF`, so the parent build is not affected. If a sibling `wcore` checkout is not present, it is fetched from GitHub.
 
 ## Run the tests
 
@@ -106,7 +106,7 @@ ctest --test-dir build/windows-msvc-debug --output-on-failure
 Use the directory of the preset you built. With a multi-config generator, add
 `-C <Config>`.
 
-The tests use [Catch2](https://github.com/catchorg/Catch2) v3, fetched automatically at configure time. Test discovery is registered with CTest, so each `TEST_CASE` runs as an individual test. The current suite covers the version header, configuration defaults, and public types; GPU runtime tests are planned.
+The tests use [Catch2](https://github.com/catchorg/Catch2) v3, fetched automatically at configure time. Test discovery is registered with CTest, so each `TEST_CASE` runs as an individual test. The suite covers the version header, public types, swapchain selection helpers, and Vulkan runtime behaviour (instance, device, surface, swapchain and presentation), including a real-window render/resize test on Windows.
 
 ## Run the sandbox
 

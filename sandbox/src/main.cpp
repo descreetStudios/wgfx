@@ -67,6 +67,7 @@ int main()
 	{
 		wgfx::RendererDesc desc;
 		desc.appName = "wgfx sandbox";
+		desc.clearColor = { 1.0f, 0.0f, 0.0f, 1.0f };
 		renderer = wgfx::Renderer::create(
 			desc, native_win_from_glfw(window));
 	}

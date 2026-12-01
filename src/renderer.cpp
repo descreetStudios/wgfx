@@ -6,7 +6,9 @@
 
 #include <wcore/log.hpp>
 
+#include "vulkan/common.hpp"
 #include "vulkan/context.hpp"
+#include "vulkan/presenter.hpp"
 
 namespace wgfx
 {
@@ -33,6 +35,10 @@ namespace wgfx
 		explicit Impl(const RendererDesc& desc,
 			const NativeWindow& window)
 			: context{ to_instance_desc(desc), window }
+			, presenter{ context }
+			, width{ window.width }
+			, height{ window.height }
+			, clearColor{ desc.clearColor }
 		{
 			const auto& queues{ context.queues() };
 			WCORE_INFO(
@@ -68,6 +74,11 @@ namespace wgfx
 		}
 
 		vulkan::Context context;
+		vulkan::Presenter presenter;
+
+		unsigned width{ 0 };
+		unsigned height{ 0 };
+		glm::vec4 clearColor{ 0.05f, 0.06f, 0.09f, 1.0f };
 
 		u64 nextMesh{ 1 };
 		u64 nextMaterial{ 1 };
@@ -108,6 +119,16 @@ namespace wgfx
 		return mImpl->context.swapchain().image_count();
 	}
 
+	glm::vec4 Renderer::clear_color() const noexcept
+	{
+		return mImpl->clearColor;
+	}
+
+	void Renderer::set_clear_color(glm::vec4 color) noexcept
+	{
+		mImpl->clearColor = color;
+	}
+
 	MeshHandle Renderer::create_mesh(const MeshDesc&)
 	{
 		return MeshHandle{ mImpl->nextMesh++ };
@@ -130,9 +151,14 @@ namespace wgfx
 
 	void Renderer::resize(unsigned width, unsigned height)
 	{
+		mImpl->width = width;
+		mImpl->height = height;
+		mImpl->presenter.release();
+
 		try
 		{
 			mImpl->context.resize(width, height);
+			mImpl->presenter.recreate(mImpl->context);
 		}
 		catch (const std::exception& ex)
 		{
@@ -143,5 +169,26 @@ namespace wgfx
 
 	void Renderer::render(const RenderFrame&)
 	{
+		if (mImpl->presenter.needs_recreate())
+			resize(mImpl->width, mImpl->height);
+
+		VkClearColorValue clear{};
+		const glm::vec4& color{ mImpl->clearColor };
+		clear.float32[0] = color.r;
+		clear.float32[1] = color.g;
+		clear.float32[2] = color.b;
+		clear.float32[3] = color.a;
+
+		const VkResult result{ mImpl->presenter.render(
+			mImpl->context, clear) };
+
+		if (result != VK_SUCCESS &&
+			result != VK_SUBOPTIMAL_KHR &&
+			result != VK_ERROR_OUT_OF_DATE_KHR &&
+			result != VK_ERROR_SURFACE_LOST_KHR)
+		{
+			WCORE_ERROR("failed to render frame: {}",
+				vulkan::result_name(result));
+		}
 	}
 } // namespace wgfx

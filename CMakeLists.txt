@@ -29,6 +29,7 @@ target_sources(wgfx PRIVATE
 	"src/vulkan/physical_device.cpp"
 	"src/vulkan/device.cpp"
 	"src/vulkan/swapchain.cpp"
+	"src/vulkan/presenter.cpp"
 )
 
 # Version
@@ -62,7 +63,7 @@ target_compile_definitions(wgfx PUBLIC
 if(WIN32)
 	target_compile_definitions(wgfx PRIVATE
 		VK_USE_PLATFORM_WIN32_KHR)
-	add_compile_definitions(NOMINMAX)
+	target_compile_definitions(wgfx PUBLIC NOMINMAX)
 elseif(APPLE)
 	enable_language(OBJCXX)
 	target_compile_definitions(wgfx PRIVATE

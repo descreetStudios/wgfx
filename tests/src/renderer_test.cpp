@@ -3,7 +3,13 @@
 #include <cstdint>
 #include <vector>
 
+#include <wcore/log.hpp>
+
 #include <wgfx/renderer.hpp>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 // These tests need a working Vulkan driver.
 TEST_CASE("renderer creates an instance with a default native window",
@@ -20,6 +26,46 @@ TEST_CASE("renderer creates an instance with a default native window",
 	REQUIRE(renderer->api_version() != 0u);
 	REQUIRE_NOTHROW(renderer->render({}));
 }
+
+#if defined(_WIN32)
+TEST_CASE("renderer presents frames and recovers from a resize",
+	"[renderer][gpu]")
+{
+	const wcore::log::LogSilencer silence;
+
+	HWND hwnd{ CreateWindowExW(0, L"STATIC", L"wgfx renderer test",
+		WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+		128, 96, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr) };
+	REQUIRE(hwnd != nullptr);
+
+	wgfx::NativeWindow window;
+	window.system = wgfx::WindowSystem::Win32;
+	window.display = GetModuleHandleW(nullptr);
+	window.window = hwnd;
+	window.width = 128;
+	window.height = 96;
+
+	{
+		wgfx::RendererDesc desc;
+		desc.enableValidation = false;
+
+		auto renderer = wgfx::Renderer::create(desc, window);
+		REQUIRE(renderer != nullptr);
+		REQUIRE(renderer->has_swapchain());
+		REQUIRE(renderer->swapchain_image_count() >= 2);
+
+		renderer->set_clear_color({ 0.1f, 0.2f, 0.3f, 1.0f });
+		for (int i{ 0 }; i < 3; ++i)
+			REQUIRE_NOTHROW(renderer->render({}));
+
+		REQUIRE_NOTHROW(renderer->resize(96, 64));
+		for (int i{ 0 }; i < 2; ++i)
+			REQUIRE_NOTHROW(renderer->render({}));
+	}
+
+	DestroyWindow(hwnd);
+}
+#endif
 
 TEST_CASE("renderer can be created and destroyed repeatedly",
 	"[renderer][gpu]")
@@ -90,4 +136,20 @@ TEST_CASE("renderer accepts opaque handles and a render frame",
 
 	renderer->destroy_material(material);
 	renderer->destroy_mesh(mesh);
+}
+
+TEST_CASE("renderer clear color is configurable",
+	"[renderer][gpu]")
+{
+	auto renderer = wgfx::Renderer::create(
+		{}, wgfx::NativeWindow{});
+	REQUIRE(renderer != nullptr);
+	REQUIRE(renderer->clear_color().a == 1.0f);
+
+	renderer->set_clear_color({ 0.25f, 0.5f, 0.75f, 1.0f });
+	REQUIRE(renderer->clear_color().r == 0.25f);
+	REQUIRE(renderer->clear_color().g == 0.5f);
+	REQUIRE(renderer->clear_color().b == 0.75f);
+
+	REQUIRE_NOTHROW(renderer->render({}));
 }
