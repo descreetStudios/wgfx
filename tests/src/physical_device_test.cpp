@@ -9,6 +9,7 @@
 #include <vulkan/vulkan.h>
 
 #include "vulkan/context.hpp"
+#include "vulkan/depth.hpp"
 #include "vulkan/instance.hpp"
 #include "vulkan/physical_device.hpp"
 #include "vulkan/surface.hpp"
@@ -46,6 +47,33 @@ TEST_CASE("physical device selection exposes queues and limits",
 	REQUIRE_FALSE(device.swapchain().adequate());
 	REQUIRE(device.properties().limits.maxImageDimension2D >= 1024);
 	REQUIRE(device.memory_properties().memoryHeapCount > 0);
+}
+
+TEST_CASE("depth format selection returns a supported format",
+	"[vulkan][gpu]")
+{
+	const wcore::log::LogSilencer silence;
+
+	wgfx::vulkan::InstanceDesc desc;
+	desc.enableValidation = false;
+	desc.enableDebugUtils = false;
+
+	const wgfx::vulkan::Instance instance{ desc };
+	const wgfx::vulkan::PhysicalDevice device{
+		instance, VK_NULL_HANDLE };
+
+	const VkFormat format{
+		wgfx::vulkan::choose_depth_format(device.handle()) };
+
+	REQUIRE((format == VK_FORMAT_D32_SFLOAT ||
+		format == VK_FORMAT_D16_UNORM));
+
+	VkFormatProperties properties{};
+	vkGetPhysicalDeviceFormatProperties(
+		device.handle(), format, &properties);
+
+	REQUIRE((properties.optimalTilingFeatures &
+		VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0);
 }
 
 TEST_CASE("context selects a physical device without a surface",

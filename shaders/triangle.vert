@@ -4,14 +4,18 @@ layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUv;
 
-layout(location = 0) out vec3 vColor;
+layout(set = 0, binding = 0) uniform Camera
+{
+	mat4 mvp;
+	mat4 model;
+} ubo;
 
-const vec3 LightDirection = normalize(vec3(0.3, 0.5, 1.0));
+layout(location = 0) out vec3 vNormal;
+layout(location = 1) out vec2 vUv;
 
 void main()
 {
-	gl_Position = vec4(inPosition, 1.0);
-
-	const float ndotl = max(dot(normalize(inNormal), LightDirection), 0.0);
-	vColor = vec3(inUv, 0.5) * (0.2 + 0.8 * ndotl);
+	gl_Position = ubo.mvp * vec4(inPosition, 1.0);
+	vNormal = mat3(ubo.model) * inNormal;
+	vUv = inUv;
 }

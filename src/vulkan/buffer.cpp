@@ -24,11 +24,13 @@ namespace wgfx::vulkan
 		, mBuffer{ other.mBuffer }
 		, mAllocation{ other.mAllocation }
 		, mSize{ other.mSize }
+		, mMapped{ other.mMapped }
 	{
 		other.mAllocator = VK_NULL_HANDLE;
 		other.mBuffer = VK_NULL_HANDLE;
 		other.mAllocation = VK_NULL_HANDLE;
 		other.mSize = 0;
+		other.mMapped = false;
 	}
 
 	Buffer& Buffer::operator=(Buffer&& other) noexcept
@@ -40,11 +42,13 @@ namespace wgfx::vulkan
 			mBuffer = other.mBuffer;
 			mAllocation = other.mAllocation;
 			mSize = other.mSize;
+			mMapped = other.mMapped;
 
 			other.mAllocator = VK_NULL_HANDLE;
 			other.mBuffer = VK_NULL_HANDLE;
 			other.mAllocation = VK_NULL_HANDLE;
 			other.mSize = 0;
+			other.mMapped = false;
 		}
 		return *this;
 	}
@@ -80,6 +84,8 @@ namespace wgfx::vulkan
 		if (result != VK_SUCCESS)
 		{
 			mAllocator = VK_NULL_HANDLE;
+			mBuffer = VK_NULL_HANDLE;
+			mAllocation = VK_NULL_HANDLE;
 			fail(result, "vmaCreateBuffer");
 		}
 
@@ -94,31 +100,42 @@ namespace wgfx::vulkan
 		if (result != VK_SUCCESS)
 			fail(result, "vmaMapMemory");
 
+		mMapped = true;
 		return data;
 	}
 
 	void Buffer::unmap() const noexcept
 	{
+		if (!mMapped)
+			return;
+
 		vmaUnmapMemory(mAllocator, mAllocation);
+		mMapped = false;
 	}
 
-	void Buffer::flush(VkDeviceSize offset, VkDeviceSize size) const
+	bool Buffer::flush(VkDeviceSize offset,
+		VkDeviceSize size) const noexcept
 	{
-		const VkResult result{ vmaFlushAllocation(
-			mAllocator, mAllocation, offset, size) };
-		if (result != VK_SUCCESS)
-			fail(result, "vmaFlushAllocation");
+		return vmaFlushAllocation(
+			mAllocator, mAllocation,
+			offset, size) == VK_SUCCESS;
 	}
 
 	void Buffer::destroy() noexcept
 	{
-		if (mAllocator != VK_NULL_HANDLE && mBuffer != VK_NULL_HANDLE)
-			vmaDestroyBuffer(mAllocator, mBuffer, mAllocation);
+		if (mAllocator != VK_NULL_HANDLE &&
+			mBuffer != VK_NULL_HANDLE)
+		{
+			unmap();
+			vmaDestroyBuffer(mAllocator,
+				mBuffer, mAllocation);
+		}
 
 		mAllocator = VK_NULL_HANDLE;
 		mBuffer = VK_NULL_HANDLE;
 		mAllocation = VK_NULL_HANDLE;
 		mSize = 0;
+		mMapped = false;
 	}
 
 	namespace
@@ -154,7 +171,9 @@ namespace wgfx::vulkan
 		void* mapped{ staging.map() };
 		std::memcpy(mapped, data, static_cast<std::size_t>(size));
 		staging.unmap();
-		staging.flush();
+
+		if (!staging.flush())
+			fail(VK_ERROR_MEMORY_MAP_FAILED, "vmaFlushAllocation");
 
 		const VkDevice device{ allocator.device() };
 

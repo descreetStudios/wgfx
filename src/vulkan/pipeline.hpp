@@ -21,7 +21,8 @@ namespace wgfx::vulkan
 		VkPipeline handle() const noexcept { return mPipeline; }
 		VkPipelineLayout layout() const noexcept { return mLayout; }
 
-		void create(VkDevice device, VkFormat colorFormat);
+		void create(VkDevice device, VkFormat colorFormat,
+			VkFormat depthFormat, VkDescriptorSetLayout setLayout);
 		void destroy() noexcept;
 
 	private:

@@ -33,6 +33,7 @@ target_sources(wgfx PRIVATE
 	"src/vulkan/pipeline.cpp"
 	"src/vulkan/allocator.cpp"
 	"src/vulkan/buffer.cpp"
+	"src/vulkan/depth.cpp"
 	"src/vulkan/mesh.cpp"
 )
 

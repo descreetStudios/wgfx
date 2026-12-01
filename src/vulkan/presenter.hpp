@@ -4,6 +4,10 @@
 #include <vector>
 #include <span>
 
+#include <glm/glm.hpp>
+
+#include "buffer.hpp"
+#include "depth.hpp"
 #include "pipeline.hpp"
 
 namespace wgfx::vulkan
@@ -16,12 +20,15 @@ namespace wgfx::vulkan
 		VkBuffer vertexBuffer{ VK_NULL_HANDLE };
 		VkBuffer indexBuffer{ VK_NULL_HANDLE };
 		unsigned indexCount{ 0 };
+		glm::mat4 mvp{ 1.0f };
+		glm::mat4 model{ 1.0f };
 	};
 
 	class Presenter
 	{
 	public:
 		static constexpr unsigned FramesInFlight{ 3 };
+		static constexpr unsigned MaxDraws{ 64 };
 
 		Presenter() = default;
 		explicit Presenter(const Context& context);
@@ -50,7 +57,13 @@ namespace wgfx::vulkan
 		void create(const Context& context);
 		void create_sync_objects();
 		void create_command_buffers();
+		void create_uniform_buffers(const Context& context);
+		void create_descriptor_resources();
+		void create_depth_buffers(const Context& context,
+			const Swapchain& swapchain);
 		void create_render_finished_semaphores(unsigned imageCount);
+		bool update_uniforms(unsigned frame,
+			std::span<const DrawItem> draws) noexcept;
 		void record(unsigned frame, const Swapchain& swapchain,
 			unsigned imageIndex, VkClearColorValue clearColor,
 			std::span<const DrawItem> draws) noexcept;
@@ -65,6 +78,16 @@ namespace wgfx::vulkan
 		Pipeline mPipeline;
 		VkCommandPool mCommandPool{ VK_NULL_HANDLE };
 		std::vector<VkCommandBuffer> mCommands;
+
+		VkDescriptorSetLayout mDescriptorSetLayout{ VK_NULL_HANDLE };
+		VkDescriptorPool mDescriptorPool{ VK_NULL_HANDLE };
+		std::array<VkDescriptorSet, FramesInFlight> mDescriptorSets{};
+		std::array<Buffer, FramesInFlight> mUniformBuffers;
+		std::array<void*, FramesInFlight> mUniformMapped{};
+		VkDeviceSize mUniformStride{ 0 };
+
+		VkFormat mDepthFormat{ VK_FORMAT_UNDEFINED };
+		std::array<DepthBuffer, FramesInFlight> mDepthBuffers;
 
 		std::array<VkSemaphore, FramesInFlight> mImageAvailable{};
 		std::vector<VkSemaphore> mRenderFinished;

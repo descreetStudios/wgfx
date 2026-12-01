@@ -199,6 +199,9 @@ namespace wgfx
 		std::vector<vulkan::DrawItem> draws;
 		draws.reserve(frame.items.size());
 
+		const glm::mat4 viewProjection{
+			frame.camera.projection * frame.camera.view };
+
 		for (const RenderItem& item : frame.items)
 		{
 			const auto it{ mImpl->meshes.find(item.mesh.id) };
@@ -208,7 +211,9 @@ namespace wgfx
 			draws.push_back({
 				it->second.vertex_buffer(),
 				it->second.index_buffer(),
-				it->second.index_count() });
+				it->second.index_count(),
+				viewProjection * item.model,
+				item.model });
 		}
 
 		const VkResult result{ mImpl->presenter.render(

@@ -39,7 +39,8 @@ namespace wgfx::vulkan
 		destroy();
 	}
 
-	void Pipeline::create(VkDevice device, VkFormat colorFormat)
+	void Pipeline::create(VkDevice device, VkFormat colorFormat,
+		VkFormat depthFormat, VkDescriptorSetLayout setLayout)
 	{
 		destroy();
 		mDevice = device;
@@ -66,6 +67,8 @@ namespace wgfx::vulkan
 
 			VkPipelineLayoutCreateInfo layoutInfo{
 				VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+			layoutInfo.setLayoutCount = 1;
+			layoutInfo.pSetLayouts = &setLayout;
 
 			VkResult result{ vkCreatePipelineLayout(
 				device, &layoutInfo, nullptr, &mLayout) };
@@ -134,9 +137,10 @@ namespace wgfx::vulkan
 
 			VkPipelineDepthStencilStateCreateInfo depthStencil{
 				VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
-			depthStencil.depthTestEnable = VK_FALSE;
-			depthStencil.depthWriteEnable = VK_FALSE;
-			depthStencil.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+			depthStencil.depthTestEnable = VK_TRUE;
+			depthStencil.depthWriteEnable = VK_TRUE;
+			depthStencil.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+			depthStencil.depthBoundsTestEnable = VK_FALSE;
 			depthStencil.stencilTestEnable = VK_FALSE;
 
 			VkPipelineColorBlendAttachmentState blendAttachment{};
@@ -167,6 +171,7 @@ namespace wgfx::vulkan
 				VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
 			rendering.colorAttachmentCount = 1;
 			rendering.pColorAttachmentFormats = &colorFormat;
+			rendering.depthAttachmentFormat = depthFormat;
 
 			VkGraphicsPipelineCreateInfo info{
 				VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };

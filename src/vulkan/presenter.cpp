@@ -1,5 +1,8 @@
 #include "presenter.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
 #include <limits>
 
 #include <wcore/types.hpp>
@@ -10,6 +13,15 @@
 
 namespace wgfx::vulkan
 {
+	namespace
+	{
+		struct Uniforms
+		{
+			glm::mat4 mvp{ 1.0f };
+			glm::mat4 model{ 1.0f };
+		};
+	} // namespace
+
 	Presenter::Presenter(const Context& context)
 	{
 		create(context);
@@ -38,7 +50,11 @@ namespace wgfx::vulkan
 			{
 				const Swapchain& swapchain{ context.swapchain() };
 				create_command_buffers();
-				mPipeline.create(mDevice, swapchain.format());
+				create_uniform_buffers(context);
+				create_descriptor_resources();
+				create_depth_buffers(context, swapchain);
+				mPipeline.create(mDevice, swapchain.format(),
+					mDepthFormat, mDescriptorSetLayout);
 				create_render_finished_semaphores(
 					swapchain.image_count());
 			}
@@ -120,6 +136,110 @@ namespace wgfx::vulkan
 			fail(result, "vkAllocateCommandBuffers");
 	}
 
+	void Presenter::create_uniform_buffers(const Context& context)
+	{
+		const VkDeviceSize alignment{ std::max<VkDeviceSize>(1,
+			context.physical_device().properties()
+				.limits.minUniformBufferOffsetAlignment) };
+		const VkDeviceSize elementSize{
+			static_cast<VkDeviceSize>(sizeof(Uniforms)) };
+
+		mUniformStride =
+			((elementSize + alignment - 1) / alignment) * alignment;
+
+		for (unsigned i{ 0 }; i < FramesInFlight; ++i)
+		{
+			mUniformBuffers[i].create(context.allocator(),
+				mUniformStride * MaxDraws,
+				VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+				VMA_MEMORY_USAGE_AUTO,
+				VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+
+			mUniformMapped[i] = mUniformBuffers[i].map();
+		}
+	}
+
+	void Presenter::create_descriptor_resources()
+	{
+		VkDescriptorSetLayoutBinding binding{};
+		binding.binding = 0;
+		binding.descriptorType =
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+		binding.descriptorCount = 1;
+		binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+
+		VkDescriptorSetLayoutCreateInfo layoutInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+		layoutInfo.bindingCount = 1;
+		layoutInfo.pBindings = &binding;
+
+		VkResult result{ vkCreateDescriptorSetLayout(
+			mDevice, &layoutInfo, nullptr, &mDescriptorSetLayout) };
+		if (result != VK_SUCCESS)
+			fail(result, "vkCreateDescriptorSetLayout");
+
+		VkDescriptorPoolSize poolSize{
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+			FramesInFlight };
+
+		VkDescriptorPoolCreateInfo poolInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+		poolInfo.maxSets = FramesInFlight;
+		poolInfo.poolSizeCount = 1;
+		poolInfo.pPoolSizes = &poolSize;
+
+		result = vkCreateDescriptorPool(
+			mDevice, &poolInfo, nullptr, &mDescriptorPool);
+		if (result != VK_SUCCESS)
+			fail(result, "vkCreateDescriptorPool");
+
+		std::array<VkDescriptorSetLayout, FramesInFlight> layouts{};
+		layouts.fill(mDescriptorSetLayout);
+
+		VkDescriptorSetAllocateInfo allocInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+		allocInfo.descriptorPool = mDescriptorPool;
+		allocInfo.descriptorSetCount = FramesInFlight;
+		allocInfo.pSetLayouts = layouts.data();
+
+		result = vkAllocateDescriptorSets(
+			mDevice, &allocInfo, mDescriptorSets.data());
+		if (result != VK_SUCCESS)
+			fail(result, "vkAllocateDescriptorSets");
+
+		for (unsigned i{ 0 }; i < FramesInFlight; ++i)
+		{
+			VkDescriptorBufferInfo bufferInfo{
+				mUniformBuffers[i].handle(), 0,
+				static_cast<VkDeviceSize>(sizeof(Uniforms)) };
+
+			VkWriteDescriptorSet write{
+				VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+			write.dstSet = mDescriptorSets[i];
+			write.dstBinding = 0;
+			write.descriptorCount = 1;
+			write.descriptorType =
+				VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+			write.pBufferInfo = &bufferInfo;
+
+			vkUpdateDescriptorSets(
+				mDevice, 1, &write, 0, nullptr);
+		}
+	}
+
+	void Presenter::create_depth_buffers(const Context& context,
+		const Swapchain& swapchain)
+	{
+		mDepthFormat = choose_depth_format(
+			context.physical_device().handle());
+
+		for (unsigned i{ 0 }; i < FramesInFlight; ++i)
+		{
+			mDepthBuffers[i].create(context.allocator(),
+				swapchain.extent(), mDepthFormat);
+		}
+	}
+
 	void Presenter::release() noexcept
 	{
 		destroy();
@@ -129,6 +249,46 @@ namespace wgfx::vulkan
 	{
 		destroy();
 		create(context);
+	}
+
+	bool Presenter::update_uniforms(unsigned frame,
+		std::span<const DrawItem> draws) noexcept
+	{
+		if (draws.empty())
+			return true;
+
+		if (mUniformMapped[frame] == nullptr)
+			return false;
+
+		unsigned drawIndex{ 0 };
+
+		for (const DrawItem& draw : draws)
+		{
+			if (draw.vertexBuffer == VK_NULL_HANDLE ||
+				draw.indexBuffer == VK_NULL_HANDLE ||
+				draw.indexCount == 0)
+			{
+				continue;
+			}
+
+			if (drawIndex >= MaxDraws)
+				break;
+
+			const VkDeviceSize offset{
+				static_cast<VkDeviceSize>(drawIndex) * mUniformStride };
+			const Uniforms uniform{ draw.mvp, draw.model };
+
+			std::memcpy(static_cast<std::byte*>(mUniformMapped[frame]) +
+				offset, &uniform, sizeof(Uniforms));
+
+			++drawIndex;
+		}
+
+		if (drawIndex == 0)
+			return true;
+
+		return mUniformBuffers[frame].flush(0,
+			static_cast<VkDeviceSize>(drawIndex) * mUniformStride);
 	}
 
 	void Presenter::record(unsigned frame, const Swapchain& swapchain,
@@ -163,6 +323,30 @@ namespace wgfx::vulkan
 			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 			0, 0, nullptr, 0, nullptr, 1, &toColor);
 
+		VkImageMemoryBarrier toDepth{
+			VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+		toDepth.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		toDepth.newLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+		toDepth.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		toDepth.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		toDepth.image = mDepthBuffers[frame].image();
+		toDepth.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		toDepth.subresourceRange.baseMipLevel = 0;
+		toDepth.subresourceRange.levelCount = 1;
+		toDepth.subresourceRange.baseArrayLayer = 0;
+		toDepth.subresourceRange.layerCount = 1;
+		toDepth.srcAccessMask = 0;
+		toDepth.dstAccessMask =
+			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+		vkCmdPipelineBarrier(cmd,
+			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+				VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+				VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+			0, 0, nullptr, 0, nullptr, 1, &toDepth);
+
 		VkClearValue clear{};
 		clear.color = clearColor;
 
@@ -175,6 +359,15 @@ namespace wgfx::vulkan
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 		colorAttachment.clearValue = clear;
 
+		VkRenderingAttachmentInfo depthAttachment{
+			VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+		depthAttachment.imageView = mDepthBuffers[frame].view();
+		depthAttachment.imageLayout =
+			VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+		depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		depthAttachment.clearValue.depthStencil = { 1.0f, 0 };
+
 		VkRenderingInfo rendering{
 			VK_STRUCTURE_TYPE_RENDERING_INFO };
 		rendering.renderArea.offset = { 0, 0 };
@@ -182,6 +375,7 @@ namespace wgfx::vulkan
 		rendering.layerCount = 1;
 		rendering.colorAttachmentCount = 1;
 		rendering.pColorAttachments = &colorAttachment;
+		rendering.pDepthAttachment = &depthAttachment;
 
 		vkCmdBeginRendering(cmd, &rendering);
 
@@ -199,6 +393,7 @@ namespace wgfx::vulkan
 			mPipeline.handle());
 
 		const VkDeviceSize vertexOffset{ 0 };
+		unsigned drawIndex{ 0 };
 
 		for (const DrawItem& draw : draws)
 		{
@@ -209,12 +404,25 @@ namespace wgfx::vulkan
 				continue;
 			}
 
+			if (drawIndex >= MaxDraws)
+				break;
+
+			const VkDeviceSize offset{
+				static_cast<VkDeviceSize>(drawIndex) * mUniformStride };
+			const u32 dynamicOffset{ static_cast<u32>(offset) };
+			vkCmdBindDescriptorSets(cmd,
+				VK_PIPELINE_BIND_POINT_GRAPHICS,
+				mPipeline.layout(), 0, 1,
+				&mDescriptorSets[frame], 1, &dynamicOffset);
+
 			vkCmdBindVertexBuffers(cmd, 0, 1,
 				&draw.vertexBuffer, &vertexOffset);
 			vkCmdBindIndexBuffer(cmd, draw.indexBuffer,
 				0, VK_INDEX_TYPE_UINT32);
 			vkCmdDrawIndexed(cmd, draw.indexCount,
 				1, 0, 0, 0);
+
+			++drawIndex;
 		}
 
 		vkCmdEndRendering(cmd);
@@ -255,6 +463,9 @@ namespace wgfx::vulkan
 			std::numeric_limits<u64>::max()) };
 		if (result != VK_SUCCESS)
 			return result;
+
+		if (!update_uniforms(frame, draws))
+			return VK_ERROR_MEMORY_MAP_FAILED;
 
 		u32 imageIndex{ 0 };
 		result = vkAcquireNextImageKHR(mDevice,
@@ -342,6 +553,29 @@ namespace wgfx::vulkan
 		{
 			vkDestroyCommandPool(mDevice, mCommandPool, nullptr);
 			mCommandPool = VK_NULL_HANDLE;
+		}
+
+		for (DepthBuffer& depth : mDepthBuffers)
+			depth.destroy();
+		mDepthFormat = VK_FORMAT_UNDEFINED;
+
+		for (Buffer& buffer : mUniformBuffers)
+			buffer.destroy();
+		mUniformMapped.fill(nullptr);
+		mUniformStride = 0;
+
+		if (mDescriptorPool != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorPool(mDevice, mDescriptorPool, nullptr);
+			mDescriptorPool = VK_NULL_HANDLE;
+		}
+		mDescriptorSets.fill(VK_NULL_HANDLE);
+
+		if (mDescriptorSetLayout != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorSetLayout(
+				mDevice, mDescriptorSetLayout, nullptr);
+			mDescriptorSetLayout = VK_NULL_HANDLE;
 		}
 	}
 

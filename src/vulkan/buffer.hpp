@@ -3,7 +3,8 @@
 #include <cstddef>
 
 #include <vulkan/vulkan.h>
-#include <vk_mem_alloc.h>
+
+#include "vma.hpp"
 
 namespace wgfx::vulkan
 {
@@ -36,8 +37,8 @@ namespace wgfx::vulkan
 
 		void* map() const;
 		void unmap() const noexcept;
-		void flush(VkDeviceSize offset = 0,
-			VkDeviceSize size = VK_WHOLE_SIZE) const;
+		bool flush(VkDeviceSize offset = 0,
+			VkDeviceSize size = VK_WHOLE_SIZE) const noexcept;
 		void destroy() noexcept;
 
 	private:
@@ -45,6 +46,7 @@ namespace wgfx::vulkan
 		VkBuffer mBuffer{ VK_NULL_HANDLE };
 		VmaAllocation mAllocation{ VK_NULL_HANDLE };
 		VkDeviceSize mSize{ 0 };
+		mutable bool mMapped{ false };
 	};
 
 	void upload_buffer(const Allocator& allocator, VkQueue queue,
