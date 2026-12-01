@@ -38,6 +38,8 @@ namespace wgfx::vulkan
 			{
 				create_render_pass(context.swapchain().format());
 				create_framebuffers(context.swapchain());
+				create_render_finished_semaphores(
+					context.swapchain().image_count());
 			}
 		}
 		catch (...)
@@ -62,16 +64,34 @@ namespace wgfx::vulkan
 			if (result != VK_SUCCESS)
 				fail(result, "vkCreateSemaphore");
 
-			result = vkCreateSemaphore(
-				mDevice, &semaphoreInfo, nullptr, &mRenderFinished[i]);
-			if (result != VK_SUCCESS)
-				fail(result, "vkCreateSemaphore");
-
 			result = vkCreateFence(
 				mDevice, &fenceInfo, nullptr, &mInFlight[i]);
 			if (result != VK_SUCCESS)
 				fail(result, "vkCreateFence");
 		}
+	}
+
+	void Presenter::create_render_finished_semaphores(unsigned imageCount)
+	{
+		const VkSemaphoreCreateInfo semaphoreInfo{
+			VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+
+		mRenderFinished.reserve(imageCount);
+		for (unsigned i{ 0 }; i < imageCount; ++i)
+		{
+			VkSemaphore semaphore{ VK_NULL_HANDLE };
+			const VkResult result{ vkCreateSemaphore(
+				mDevice, &semaphoreInfo, nullptr, &semaphore) };
+			if (result != VK_SUCCESS)
+				fail(result, "vkCreateSemaphore");
+
+			mRenderFinished.push_back(semaphore);
+		}
+
+		if (mRenderFinished.empty())
+			fail(VK_ERROR_INITIALIZATION_FAILED,
+				"creating render-finished semaphores "
+				"for a swapchain with no images");
 	}
 
 	void Presenter::create_render_pass(VkFormat format)
@@ -256,7 +276,8 @@ namespace wgfx::vulkan
 		if (result == VK_SUBOPTIMAL_KHR)
 			mNeedsRecreate = true;
 
-		if (static_cast<size_t>(imageIndex) >= mFramebuffers.size())
+		if (static_cast<size_t>(imageIndex) >= mFramebuffers.size() ||
+			static_cast<size_t>(imageIndex) >= mRenderFinished.size())
 		{
 			mNeedsRecreate = true;
 			return VK_ERROR_OUT_OF_DATE_KHR;
@@ -267,7 +288,8 @@ namespace wgfx::vulkan
 		const VkSemaphore waitSemaphores[]{ mImageAvailable[frame] };
 		const VkPipelineStageFlags waitStages[]{
 			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-		const VkSemaphore signalSemaphores[]{ mRenderFinished[frame] };
+		const VkSemaphore signalSemaphores[]{
+			mRenderFinished[imageIndex] };
 		const VkCommandBuffer commands[]{ mCommands[frame] };
 
 		VkSubmitInfo submit{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
@@ -306,6 +328,10 @@ namespace wgfx::vulkan
 
 	void Presenter::destroy_swapchain_resources() noexcept
 	{
+		for (VkSemaphore semaphore : mRenderFinished)
+			vkDestroySemaphore(mDevice, semaphore, nullptr);
+		mRenderFinished.clear();
+
 		for (VkFramebuffer framebuffer : mFramebuffers)
 			vkDestroyFramebuffer(mDevice, framebuffer, nullptr);
 		mFramebuffers.clear();
@@ -336,13 +362,10 @@ namespace wgfx::vulkan
 		{
 			if (mInFlight[i] != VK_NULL_HANDLE)
 				vkDestroyFence(mDevice, mInFlight[i], nullptr);
-			if (mRenderFinished[i] != VK_NULL_HANDLE)
-				vkDestroySemaphore(mDevice, mRenderFinished[i], nullptr);
 			if (mImageAvailable[i] != VK_NULL_HANDLE)
 				vkDestroySemaphore(mDevice, mImageAvailable[i], nullptr);
 
 			mInFlight[i] = VK_NULL_HANDLE;
-			mRenderFinished[i] = VK_NULL_HANDLE;
 			mImageAvailable[i] = VK_NULL_HANDLE;
 		}
 

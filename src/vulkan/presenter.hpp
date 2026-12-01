@@ -43,6 +43,7 @@ namespace wgfx::vulkan
 		void create_sync_objects();
 		void create_render_pass(VkFormat format);
 		void create_framebuffers(const Swapchain& swapchain);
+		void create_render_finished_semaphores(unsigned imageCount);
 		void record(unsigned frame, const Swapchain& swapchain,
 			unsigned imageIndex, VkClearColorValue clearColor) noexcept;
 		void destroy_swapchain_resources() noexcept;
@@ -59,7 +60,7 @@ namespace wgfx::vulkan
 		std::vector<VkCommandBuffer> mCommands;
 
 		std::array<VkSemaphore, FramesInFlight> mImageAvailable{};
-		std::array<VkSemaphore, FramesInFlight> mRenderFinished{};
+		std::vector<VkSemaphore> mRenderFinished;
 		std::array<VkFence, FramesInFlight> mInFlight{};
 
 		unsigned mFrame{ 0 };
