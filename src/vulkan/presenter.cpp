@@ -451,8 +451,11 @@ namespace wgfx::vulkan
 		glm::vec4 clearColor,
 		std::span<const DrawItem> draws) noexcept
 	{
-		if (!valid() || mPresent == VK_NULL_HANDLE)
+		if (!valid() || mPresent == VK_NULL_HANDLE ||
+			!context.has_swapchain())
+		{
 			return;
+		}
 
 		const Swapchain& swapchain{ context.swapchain() };
 

@@ -236,14 +236,13 @@ namespace wgfx::vulkan
 		if (createResult != VK_SUCCESS)
 			fail(createResult, "vkCreateSwapchainKHR");
 
-		destroy();
-
 		unsigned imageCount{ 0 };
 		VkResult result{ vkGetSwapchainImagesKHR(
 			mDevice, swapchain, &imageCount, nullptr) };
 		if (result != VK_SUCCESS)
 		{
 			vkDestroySwapchainKHR(mDevice, swapchain, nullptr);
+			destroy();
 			fail(result, "vkGetSwapchainImagesKHR");
 		}
 
@@ -253,6 +252,7 @@ namespace wgfx::vulkan
 		if (result != VK_SUCCESS)
 		{
 			vkDestroySwapchainKHR(mDevice, swapchain, nullptr);
+			destroy();
 			fail(result, "vkGetSwapchainImagesKHR");
 		}
 		images.resize(imageCount);
@@ -287,11 +287,14 @@ namespace wgfx::vulkan
 					vkDestroyImageView(mDevice, created, nullptr);
 
 				vkDestroySwapchainKHR(mDevice, swapchain, nullptr);
+				destroy();
 				fail(viewResult, "vkCreateImageView");
 			}
 
 			views.push_back(view);
 		}
+
+		destroy();
 
 		mSwapchain = swapchain;
 		mFormat = surfaceFormat.format;
