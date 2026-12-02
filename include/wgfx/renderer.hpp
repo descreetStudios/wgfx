@@ -47,6 +47,9 @@ namespace wgfx
 		MaterialHandle create_material(const MaterialDesc& material);
 		void destroy_material(MaterialHandle material);
 
+		TextureHandle create_texture(const TextureDesc& texture);
+		void destroy_texture(TextureHandle texture);
+
 		void resize(unsigned width, unsigned height);
 		void render(const RenderFrame& frame);
 

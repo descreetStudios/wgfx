@@ -66,6 +66,85 @@ TEST_CASE("renderer presents frames and recovers from a resize",
 
 	DestroyWindow(hwnd);
 }
+
+TEST_CASE("renderer uploads textures and renders textured materials",
+	"[renderer][gpu]")
+{
+	const wcore::log::LogSilencer silence;
+
+	HWND hwnd{ CreateWindowExW(0, L"STATIC", L"wgfx texture test",
+		WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+		128, 96, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr) };
+	REQUIRE(hwnd != nullptr);
+
+	wgfx::NativeWindow window;
+	window.system = wgfx::WindowSystem::Win32;
+	window.display = GetModuleHandleW(nullptr);
+	window.window = hwnd;
+	window.width = 128;
+	window.height = 96;
+
+	{
+		wgfx::RendererDesc desc;
+		desc.enableValidation = false;
+
+		auto renderer = wgfx::Renderer::create(desc, window);
+		REQUIRE(renderer != nullptr);
+		REQUIRE(renderer->has_swapchain());
+
+		std::vector<u8> pixels(4u * 4u * 4u, 255);
+		for (unsigned i{ 0 }; i < 16; ++i)
+		{
+			pixels[i * 4 + 0] = static_cast<u8>(i * 16);
+			pixels[i * 4 + 1] = static_cast<u8>(255 - i * 16);
+			pixels[i * 4 + 2] = static_cast<u8>((i % 4) * 64);
+		}
+
+		const wgfx::TextureHandle texture{
+			renderer->create_texture({ 4, 4, pixels }) };
+		REQUIRE(texture);
+
+		wgfx::MaterialDesc materialDesc;
+		materialDesc.baseColor = { 0.9f, 0.6f, 0.3f, 1.0f };
+		materialDesc.metallic = 0.25f;
+		materialDesc.roughness = 0.5f;
+		materialDesc.baseColorTexture = texture;
+
+		const wgfx::MaterialHandle material{
+			renderer->create_material(materialDesc) };
+		REQUIRE(material);
+
+		const std::vector<wgfx::Vertex> vertices{
+			{ { -0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f } },
+			{ {  0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f } },
+			{ {  0.5f,  0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 1.0f, 1.0f } },
+			{ { -0.5f,  0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f } }
+		};
+		const std::vector<u32> indices{ 0, 1, 2, 0, 2, 3 };
+
+		const wgfx::MeshHandle mesh{
+			renderer->create_mesh({ vertices, indices }) };
+		REQUIRE(mesh);
+
+		const std::vector<wgfx::RenderItem> items{
+			{ mesh, material, glm::mat4{ 1.0f } } };
+
+		wgfx::RenderFrame frame;
+		frame.items = items;
+
+		for (int i{ 0 }; i < 3; ++i)
+			REQUIRE_NOTHROW(renderer->render(frame));
+
+		REQUIRE_NOTHROW(renderer->resize(96, 64));
+		REQUIRE_NOTHROW(renderer->render(frame));
+
+		renderer->destroy_material(material);
+		renderer->destroy_texture(texture);
+		renderer->destroy_mesh(mesh);
+	}
+
+	DestroyWindow(hwnd);
+}
 #endif
 
 TEST_CASE("renderer can be created and destroyed repeatedly",

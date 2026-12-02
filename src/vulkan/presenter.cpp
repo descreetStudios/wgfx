@@ -20,6 +20,8 @@ namespace wgfx::vulkan
 		{
 			glm::mat4 mvp{ 1.0f };
 			glm::mat4 model{ 1.0f };
+			glm::vec4 baseColor{ 1.0f };
+			glm::vec4 materialParams{ 0.0f, 1.0f, 0.0f, 0.0f };
 		};
 	} // namespace
 
@@ -46,25 +48,153 @@ namespace wgfx::vulkan
 		try
 		{
 			create_sync_objects();
+			create_set_layouts();
+			create_material_pool();
+			create_default_texture(context);
 
 			if (context.has_swapchain())
-			{
-				const Swapchain& swapchain{ context.swapchain() };
-				create_command_buffers();
-				create_uniform_buffers(context);
-				create_descriptor_resources();
-				create_depth_buffers(context, swapchain);
-				mPipeline.create(mDevice, swapchain.format(),
-					mDepthFormat, mDescriptorSetLayout);
-				create_render_finished_semaphores(
-					swapchain.image_count());
-			}
+				create_swapchain_resources(context);
+
+			mNeedsRecreate = false;
 		}
 		catch (...)
 		{
 			destroy();
 			throw;
 		}
+	}
+
+	void Presenter::create_swapchain_resources(const Context& context)
+	{
+		const Swapchain& swapchain{ context.swapchain() };
+		create_command_buffers();
+		create_uniform_buffers(context);
+		create_frame_descriptor_resources();
+		create_depth_buffers(context, swapchain);
+		mPipeline.create(mDevice, swapchain.format(),
+			mDepthFormat, mFrameSetLayout, mMaterialSetLayout);
+		create_render_finished_semaphores(swapchain.image_count());
+	}
+
+	void Presenter::create_set_layouts()
+	{
+		VkDescriptorSetLayoutBinding frameBinding{};
+		frameBinding.binding = 0;
+		frameBinding.descriptorType =
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+		frameBinding.descriptorCount = 1;
+		frameBinding.stageFlags =
+			VK_SHADER_STAGE_VERTEX_BIT |
+			VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutCreateInfo frameInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+		frameInfo.bindingCount = 1;
+		frameInfo.pBindings = &frameBinding;
+
+		VkResult result{ vkCreateDescriptorSetLayout(
+			mDevice, &frameInfo, nullptr, &mFrameSetLayout) };
+		if (result != VK_SUCCESS)
+			fail(result, "vkCreateDescriptorSetLayout (frame)");
+
+		VkDescriptorSetLayoutBinding materialBinding{};
+		materialBinding.binding = 0;
+		materialBinding.descriptorType =
+			VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		materialBinding.descriptorCount = 1;
+		materialBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutCreateInfo materialInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+		materialInfo.bindingCount = 1;
+		materialInfo.pBindings = &materialBinding;
+
+		result = vkCreateDescriptorSetLayout(
+			mDevice, &materialInfo, nullptr, &mMaterialSetLayout);
+		if (result != VK_SUCCESS)
+			fail(result, "vkCreateDescriptorSetLayout (material)");
+	}
+
+	void Presenter::create_material_pool()
+	{
+		VkDescriptorPoolSize poolSize{
+			VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+			MaxMaterials };
+
+		VkDescriptorPoolCreateInfo poolInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+		poolInfo.flags =
+			VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+		poolInfo.maxSets = MaxMaterials;
+		poolInfo.poolSizeCount = 1;
+		poolInfo.pPoolSizes = &poolSize;
+
+		const VkResult result{ vkCreateDescriptorPool(
+			mDevice, &poolInfo, nullptr, &mMaterialPool) };
+		if (result != VK_SUCCESS)
+			fail(result, "vkCreateDescriptorPool (material)");
+	}
+
+	void Presenter::create_default_texture(const Context& context)
+	{
+		const u8 white[]{ 255, 255, 255, 255 };
+
+		mDefaultTexture.create(context.allocator(),
+			context.graphics_queue(),
+			context.queues().graphics.value_or(0),
+			1, 1, white);
+
+		mDefaultMaterialSet = create_material_set(
+			mDefaultTexture.view(), mDefaultTexture.sampler());
+	}
+
+	VkDescriptorSet Presenter::create_material_set(
+		VkImageView view, VkSampler sampler)
+	{
+		if (mMaterialPool == VK_NULL_HANDLE ||
+			mMaterialSetLayout == VK_NULL_HANDLE ||
+			view == VK_NULL_HANDLE || sampler == VK_NULL_HANDLE)
+		{
+			return VK_NULL_HANDLE;
+		}
+
+		VkDescriptorSetAllocateInfo allocInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+		allocInfo.descriptorPool = mMaterialPool;
+		allocInfo.descriptorSetCount = 1;
+		allocInfo.pSetLayouts = &mMaterialSetLayout;
+
+		VkDescriptorSet set{ VK_NULL_HANDLE };
+		const VkResult result{ vkAllocateDescriptorSets(
+			mDevice, &allocInfo, &set) };
+		if (result != VK_SUCCESS)
+			fail(result, "vkAllocateDescriptorSets (material)");
+
+		VkDescriptorImageInfo imageInfo{};
+		imageInfo.sampler = sampler;
+		imageInfo.imageView = view;
+		imageInfo.imageLayout =
+			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		VkWriteDescriptorSet write{
+			VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+		write.dstSet = set;
+		write.dstBinding = 0;
+		write.descriptorCount = 1;
+		write.descriptorType =
+			VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		write.pImageInfo = &imageInfo;
+
+		vkUpdateDescriptorSets(mDevice, 1, &write, 0, nullptr);
+		return set;
+	}
+
+	void Presenter::destroy_material_set(VkDescriptorSet set) noexcept
+	{
+		if (set == VK_NULL_HANDLE || mMaterialPool == VK_NULL_HANDLE)
+			return;
+
+		vkFreeDescriptorSets(mDevice, mMaterialPool, 1, &set);
 	}
 
 	void Presenter::create_sync_objects()
@@ -160,25 +290,8 @@ namespace wgfx::vulkan
 		}
 	}
 
-	void Presenter::create_descriptor_resources()
+	void Presenter::create_frame_descriptor_resources()
 	{
-		VkDescriptorSetLayoutBinding binding{};
-		binding.binding = 0;
-		binding.descriptorType =
-			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-		binding.descriptorCount = 1;
-		binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-
-		VkDescriptorSetLayoutCreateInfo layoutInfo{
-			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-		layoutInfo.bindingCount = 1;
-		layoutInfo.pBindings = &binding;
-
-		VkResult result{ vkCreateDescriptorSetLayout(
-			mDevice, &layoutInfo, nullptr, &mDescriptorSetLayout) };
-		if (result != VK_SUCCESS)
-			fail(result, "vkCreateDescriptorSetLayout");
-
 		VkDescriptorPoolSize poolSize{
 			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
 			FramesInFlight };
@@ -189,24 +302,24 @@ namespace wgfx::vulkan
 		poolInfo.poolSizeCount = 1;
 		poolInfo.pPoolSizes = &poolSize;
 
-		result = vkCreateDescriptorPool(
-			mDevice, &poolInfo, nullptr, &mDescriptorPool);
+		VkResult result{ vkCreateDescriptorPool(
+			mDevice, &poolInfo, nullptr, &mFramePool) };
 		if (result != VK_SUCCESS)
-			fail(result, "vkCreateDescriptorPool");
+			fail(result, "vkCreateDescriptorPool (frame)");
 
 		std::array<VkDescriptorSetLayout, FramesInFlight> layouts{};
-		layouts.fill(mDescriptorSetLayout);
+		layouts.fill(mFrameSetLayout);
 
 		VkDescriptorSetAllocateInfo allocInfo{
 			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-		allocInfo.descriptorPool = mDescriptorPool;
+		allocInfo.descriptorPool = mFramePool;
 		allocInfo.descriptorSetCount = FramesInFlight;
 		allocInfo.pSetLayouts = layouts.data();
 
 		result = vkAllocateDescriptorSets(
-			mDevice, &allocInfo, mDescriptorSets.data());
+			mDevice, &allocInfo, mFrameSets.data());
 		if (result != VK_SUCCESS)
-			fail(result, "vkAllocateDescriptorSets");
+			fail(result, "vkAllocateDescriptorSets (frame)");
 
 		for (unsigned i{ 0 }; i < FramesInFlight; ++i)
 		{
@@ -216,7 +329,7 @@ namespace wgfx::vulkan
 
 			VkWriteDescriptorSet write{
 				VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-			write.dstSet = mDescriptorSets[i];
+			write.dstSet = mFrameSets[i];
 			write.dstBinding = 0;
 			write.descriptorCount = 1;
 			write.descriptorType =
@@ -241,15 +354,22 @@ namespace wgfx::vulkan
 		}
 	}
 
-	void Presenter::release() noexcept
-	{
-		destroy();
-	}
-
 	void Presenter::recreate(const Context& context)
 	{
-		destroy();
-		create(context);
+		if (mDevice == VK_NULL_HANDLE)
+		{
+			create(context);
+			return;
+		}
+
+		vkDeviceWaitIdle(mDevice);
+		destroy_swapchain_resources();
+
+		if (context.has_swapchain())
+			create_swapchain_resources(context);
+
+		mFrame = 0;
+		mNeedsRecreate = false;
 	}
 
 	bool Presenter::update_uniforms(unsigned frame,
@@ -277,7 +397,12 @@ namespace wgfx::vulkan
 
 			const VkDeviceSize offset{
 				static_cast<VkDeviceSize>(drawIndex) * mUniformStride };
-			const Uniforms uniform{ draw.mvp, draw.model };
+			const Uniforms uniform{
+				draw.mvp,
+				draw.model,
+				draw.baseColor,
+				glm::vec4{ draw.metallic, draw.roughness,
+					0.0f, 0.0f } };
 
 			std::memcpy(static_cast<std::byte*>(mUniformMapped[frame]) +
 				offset, &uniform, sizeof(Uniforms));
@@ -414,7 +539,21 @@ namespace wgfx::vulkan
 			vkCmdBindDescriptorSets(cmd,
 				VK_PIPELINE_BIND_POINT_GRAPHICS,
 				mPipeline.layout(), 0, 1,
-				&mDescriptorSets[frame], 1, &dynamicOffset);
+				&mFrameSets[frame], 1, &dynamicOffset);
+
+			if (draw.materialSet != VK_NULL_HANDLE ||
+				mDefaultMaterialSet != VK_NULL_HANDLE)
+			{
+				const VkDescriptorSet materialSet{
+					draw.materialSet != VK_NULL_HANDLE
+						? draw.materialSet
+						: mDefaultMaterialSet };
+
+				vkCmdBindDescriptorSets(cmd,
+					VK_PIPELINE_BIND_POINT_GRAPHICS,
+					mPipeline.layout(), 1, 1,
+					&materialSet, 0, nullptr);
+			}
 
 			vkCmdBindVertexBuffers(cmd, 0, 1,
 				&draw.vertexBuffer, &vertexOffset);
@@ -601,19 +740,12 @@ namespace wgfx::vulkan
 		mUniformMapped.fill(nullptr);
 		mUniformStride = 0;
 
-		if (mDescriptorPool != VK_NULL_HANDLE)
+		if (mFramePool != VK_NULL_HANDLE)
 		{
-			vkDestroyDescriptorPool(mDevice, mDescriptorPool, nullptr);
-			mDescriptorPool = VK_NULL_HANDLE;
+			vkDestroyDescriptorPool(mDevice, mFramePool, nullptr);
+			mFramePool = VK_NULL_HANDLE;
 		}
-		mDescriptorSets.fill(VK_NULL_HANDLE);
-
-		if (mDescriptorSetLayout != VK_NULL_HANDLE)
-		{
-			vkDestroyDescriptorSetLayout(
-				mDevice, mDescriptorSetLayout, nullptr);
-			mDescriptorSetLayout = VK_NULL_HANDLE;
-		}
+		mFrameSets.fill(VK_NULL_HANDLE);
 	}
 
 	void Presenter::destroy() noexcept
@@ -623,6 +755,30 @@ namespace wgfx::vulkan
 
 		vkDeviceWaitIdle(mDevice);
 		destroy_swapchain_resources();
+
+		mDefaultTexture.destroy();
+		mDefaultMaterialSet = VK_NULL_HANDLE;
+
+		if (mMaterialPool != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorPool(
+				mDevice, mMaterialPool, nullptr);
+			mMaterialPool = VK_NULL_HANDLE;
+		}
+
+		if (mMaterialSetLayout != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorSetLayout(
+				mDevice, mMaterialSetLayout, nullptr);
+			mMaterialSetLayout = VK_NULL_HANDLE;
+		}
+
+		if (mFrameSetLayout != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorSetLayout(
+				mDevice, mFrameSetLayout, nullptr);
+			mFrameSetLayout = VK_NULL_HANDLE;
+		}
 
 		for (unsigned i{ 0 }; i < FramesInFlight; ++i)
 		{

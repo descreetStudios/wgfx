@@ -10,9 +10,11 @@ namespace
 		wgfx::RendererDesc desc;
 		wgfx::RenderFrame frame;
 		wgfx::NativeWindow window;
+		wgfx::TextureDesc texture;
 
 		(void)desc;
 		(void)frame;
 		(void)window;
+		(void)texture;
 	}
 }

@@ -43,6 +43,13 @@ namespace wgfx
 		std::span<const u32> indices;
 	};
 
+	struct TextureDesc
+	{
+		unsigned width{ 0 };
+		unsigned height{ 0 };
+		std::span<const u8> pixels;
+	};
+
 	struct MaterialDesc
 	{
 		glm::vec4 baseColor{ 1.0f };

@@ -35,6 +35,7 @@ target_sources(wgfx PRIVATE
 	"src/vulkan/buffer.cpp"
 	"src/vulkan/depth.cpp"
 	"src/vulkan/mesh.cpp"
+	"src/vulkan/texture.cpp"
 )
 
 # Version

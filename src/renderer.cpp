@@ -11,6 +11,7 @@
 #include "vulkan/context.hpp"
 #include "vulkan/presenter.hpp"
 #include "vulkan/mesh.hpp"
+#include "vulkan/texture.hpp"
 
 namespace wgfx
 {
@@ -31,6 +32,15 @@ namespace wgfx
 		out.enableDebugUtils = true;
 		return out;
 	}
+
+	struct MaterialData
+	{
+		glm::vec4 baseColor{ 1.0f };
+		float metallic{ 0.0f };
+		float roughness{ 1.0f };
+		TextureHandle texture{};
+		VkDescriptorSet descriptorSet{ VK_NULL_HANDLE };
+	};
 
 	struct Renderer::Impl
 	{
@@ -73,8 +83,15 @@ namespace wgfx
 			}
 		}
 
+		~Impl()
+		{
+			presenter.wait_idle();
+		}
+
 		vulkan::Context context;
 		std::unordered_map<u64, vulkan::Mesh> meshes;
+		std::unordered_map<u64, vulkan::Texture> textures;
+		std::unordered_map<u64, MaterialData> materials;
 		vulkan::Presenter presenter;
 		std::vector<vulkan::DrawItem> draws;
 
@@ -154,29 +171,110 @@ namespace wgfx
 		mImpl->meshes.erase(mesh.id);
 	}
 
-	MaterialHandle Renderer::create_material(const MaterialDesc&)
+	MaterialHandle Renderer::create_material(const MaterialDesc& material)
 	{
-		return MaterialHandle{ mImpl->nextMaterial++ };
+		const u64 id{ mImpl->nextMaterial++ };
+
+		VkImageView view{ mImpl->presenter.default_texture_view() };
+		VkSampler sampler{ mImpl->presenter.default_texture_sampler() };
+		TextureHandle texture{};
+
+		if (material.baseColorTexture)
+		{
+			const auto found{
+				mImpl->textures.find(material.baseColorTexture.id) };
+			if (found != mImpl->textures.end())
+			{
+				view = found->second.view();
+				sampler = found->second.sampler();
+				texture = material.baseColorTexture;
+			}
+		}
+
+		MaterialData data;
+		data.baseColor = material.baseColor;
+		data.metallic = material.metallic;
+		data.roughness = material.roughness;
+		data.texture = texture;
+		data.descriptorSet = mImpl->presenter.create_material_set(
+			view, sampler);
+
+		mImpl->materials.emplace(id, data);
+		return MaterialHandle{ id };
 	}
 
-	void Renderer::destroy_material(MaterialHandle)
+	void Renderer::destroy_material(MaterialHandle material)
 	{
-		// TODO: Destroy GPU resource here;
+		if (!material)
+			return;
+
+		const auto found{ mImpl->materials.find(material.id) };
+		if (found == mImpl->materials.end())
+			return;
+
+		mImpl->presenter.wait_idle();
+		mImpl->presenter.destroy_material_set(
+			found->second.descriptorSet);
+		mImpl->materials.erase(found);
+	}
+
+	TextureHandle Renderer::create_texture(const TextureDesc& texture)
+	{
+		const u64 id{ mImpl->nextTexture };
+
+		mImpl->textures.try_emplace(id,
+			mImpl->context.allocator(),
+			mImpl->context.graphics_queue(),
+			mImpl->context.queues().graphics.value_or(0),
+			texture.width, texture.height, texture.pixels);
+
+		++mImpl->nextTexture;
+		return TextureHandle{ id };
+	}
+
+	void Renderer::destroy_texture(TextureHandle texture)
+	{
+		if (!texture)
+			return;
+
+		const auto found = mImpl->textures.find(texture.id);
+		if (found == mImpl->textures.end())
+			return;
+
+		mImpl->presenter.wait_idle();
+
+		for (auto& entry : mImpl->materials)
+		{
+			MaterialData& material{ entry.second };
+			if (material.texture.id != texture.id)
+				continue;
+
+			mImpl->presenter.destroy_material_set(
+				material.descriptorSet);
+			material.descriptorSet =
+				mImpl->presenter.create_material_set(
+					mImpl->presenter.default_texture_view(),
+					mImpl->presenter.default_texture_sampler());
+			material.texture = {};
+		}
+
+		mImpl->textures.erase(found);
 	}
 
 	void Renderer::resize(unsigned width, unsigned height)
 	{
 		mImpl->width = width;
 		mImpl->height = height;
-		mImpl->presenter.release();
 
 		try
 		{
+			mImpl->presenter.wait_idle();
 			mImpl->context.resize(width, height);
 			mImpl->presenter.recreate(mImpl->context);
 		}
 		catch (const std::exception& ex)
 		{
+			mImpl->presenter.mark_needs_recreate();
 			WCORE_ERROR(
 				"failed to recreate swapchain: {}", ex.what());
 		}
@@ -193,21 +291,41 @@ namespace wgfx
 		if (draws.capacity() < frame.items.size())
 			draws.reserve(frame.items.size());
 
-		const glm::mat4 viewProjection{
-			frame.camera.projection * frame.camera.view };
+		glm::mat4 projection{ frame.camera.projection };
+		projection[1][1] *= -1.0f;
+
+		const glm::mat4 viewProjection{ projection * frame.camera.view };
 
 		for (const RenderItem& item : frame.items)
 		{
-			const auto it{ mImpl->meshes.find(item.mesh.id) };
-			if (it == mImpl->meshes.end())
+			const auto mesh = mImpl->meshes.find(item.mesh.id);
+			if (mesh == mImpl->meshes.end())
 				continue;
 
-			draws.push_back({
-				it->second.vertex_buffer(),
-				it->second.index_buffer(),
-				it->second.index_count(),
+			vulkan::DrawItem draw{
+				mesh->second.vertex_buffer(),
+				mesh->second.index_buffer(),
+				mesh->second.index_count(),
 				viewProjection * item.model,
-				item.model });
+				item.model };
+
+			const auto material =
+				mImpl->materials.find(item.material.id);
+			if (material != mImpl->materials.end())
+			{
+				draw.materialSet =
+					material->second.descriptorSet;
+				draw.baseColor = material->second.baseColor;
+				draw.metallic = material->second.metallic;
+				draw.roughness = material->second.roughness;
+			}
+			else
+			{
+				draw.materialSet =
+					mImpl->presenter.default_material_set();
+			}
+
+			draws.push_back(draw);
 		}
 
 		mImpl->presenter.render(

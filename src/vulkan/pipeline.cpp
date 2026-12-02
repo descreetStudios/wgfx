@@ -40,7 +40,8 @@ namespace wgfx::vulkan
 	}
 
 	void Pipeline::create(VkDevice device, VkFormat colorFormat,
-		VkFormat depthFormat, VkDescriptorSetLayout setLayout)
+		VkFormat depthFormat, VkDescriptorSetLayout frameLayout,
+		VkDescriptorSetLayout materialLayout)
 	{
 		destroy();
 		mDevice = device;
@@ -65,10 +66,14 @@ namespace wgfx::vulkan
 				std::size(shaders::wgfx_triangle_frag),
 				"vkCreateShaderModule (triangle.frag)");
 
+			const VkDescriptorSetLayout setLayouts[]{
+				frameLayout, materialLayout };
+
 			VkPipelineLayoutCreateInfo layoutInfo{
 				VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
-			layoutInfo.setLayoutCount = 1;
-			layoutInfo.pSetLayouts = &setLayout;
+			layoutInfo.setLayoutCount =
+				static_cast<u32>(std::size(setLayouts));
+			layoutInfo.pSetLayouts = setLayouts;
 
 			VkResult result{ vkCreatePipelineLayout(
 				device, &layoutInfo, nullptr, &mLayout) };

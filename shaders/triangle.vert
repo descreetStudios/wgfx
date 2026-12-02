@@ -8,6 +8,8 @@ layout(set = 0, binding = 0) uniform Camera
 {
 	mat4 mvp;
 	mat4 model;
+	vec4 baseColor;
+	vec4 materialParams;
 } ubo;
 
 layout(location = 0) out vec3 vNormal;

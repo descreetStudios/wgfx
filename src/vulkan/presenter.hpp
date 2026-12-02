@@ -1,14 +1,15 @@
 #pragma once
 
 #include <array>
-#include <vector>
 #include <span>
+#include <vector>
 
 #include <glm/glm.hpp>
 
 #include "buffer.hpp"
 #include "depth.hpp"
 #include "pipeline.hpp"
+#include "texture.hpp"
 
 namespace wgfx::vulkan
 {
@@ -22,6 +23,10 @@ namespace wgfx::vulkan
 		unsigned indexCount{ 0 };
 		glm::mat4 mvp{ 1.0f };
 		glm::mat4 model{ 1.0f };
+		glm::vec4 baseColor{ 1.0f };
+		float metallic{ 0.0f };
+		float roughness{ 1.0f };
+		VkDescriptorSet materialSet{ VK_NULL_HANDLE };
 	};
 
 	class Presenter
@@ -29,6 +34,7 @@ namespace wgfx::vulkan
 	public:
 		static constexpr unsigned FramesInFlight{ 3 };
 		static constexpr unsigned MaxDraws{ 64 };
+		static constexpr unsigned MaxMaterials{ 128 };
 
 		Presenter() = default;
 		explicit Presenter(const Context& context);
@@ -43,9 +49,28 @@ namespace wgfx::vulkan
 		}
 
 		bool needs_recreate() const noexcept { return mNeedsRecreate; }
+		void mark_needs_recreate() noexcept { mNeedsRecreate = true; }
 
-		void release() noexcept;
 		void recreate(const Context& context);
+
+		VkDescriptorSet create_material_set(
+			VkImageView view, VkSampler sampler);
+		void destroy_material_set(VkDescriptorSet set) noexcept;
+
+		VkImageView default_texture_view() const noexcept
+		{
+			return mDefaultTexture.view();
+		}
+
+		VkSampler default_texture_sampler() const noexcept
+		{
+			return mDefaultTexture.sampler();
+		}
+
+		VkDescriptorSet default_material_set() const noexcept
+		{
+			return mDefaultMaterialSet;
+		}
 
 		void render(const Context& context, glm::vec4 clearColor,
 			std::span<const DrawItem> draws) noexcept;
@@ -55,9 +80,13 @@ namespace wgfx::vulkan
 	private:
 		void create(const Context& context);
 		void create_sync_objects();
+		void create_set_layouts();
+		void create_material_pool();
+		void create_default_texture(const Context& context);
+		void create_swapchain_resources(const Context& context);
 		void create_command_buffers();
 		void create_uniform_buffers(const Context& context);
-		void create_descriptor_resources();
+		void create_frame_descriptor_resources();
 		void create_depth_buffers(const Context& context,
 			const Swapchain& swapchain);
 		void create_render_finished_semaphores(unsigned imageCount);
@@ -76,12 +105,18 @@ namespace wgfx::vulkan
 		unsigned mGraphicsFamily{ 0 };
 
 		Pipeline mPipeline;
+
+		VkDescriptorSetLayout mFrameSetLayout{ VK_NULL_HANDLE };
+		VkDescriptorSetLayout mMaterialSetLayout{ VK_NULL_HANDLE };
+		VkDescriptorPool mFramePool{ VK_NULL_HANDLE };
+		VkDescriptorPool mMaterialPool{ VK_NULL_HANDLE };
+		std::array<VkDescriptorSet, FramesInFlight> mFrameSets{};
+		VkDescriptorSet mDefaultMaterialSet{ VK_NULL_HANDLE };
+		Texture mDefaultTexture;
+
 		VkCommandPool mCommandPool{ VK_NULL_HANDLE };
 		std::vector<VkCommandBuffer> mCommands;
 
-		VkDescriptorSetLayout mDescriptorSetLayout{ VK_NULL_HANDLE };
-		VkDescriptorPool mDescriptorPool{ VK_NULL_HANDLE };
-		std::array<VkDescriptorSet, FramesInFlight> mDescriptorSets{};
 		std::array<Buffer, FramesInFlight> mUniformBuffers;
 		std::array<void*, FramesInFlight> mUniformMapped{};
 		VkDeviceSize mUniformStride{ 0 };
