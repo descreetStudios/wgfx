@@ -21,4 +21,12 @@ namespace wgfx::vulkan
 			mSurface.handle(), window.width, window.height }
 	{
 	}
+
+	std::string Context::api_version_string() const
+	{
+		const unsigned version{ api_version() };
+		return std::to_string(VK_VERSION_MAJOR(version)) + "." +
+			std::to_string(VK_VERSION_MINOR(version)) + "." +
+			std::to_string(VK_VERSION_PATCH(version));
+	}
 } // namespace wgfx::vulkan

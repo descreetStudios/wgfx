@@ -5,6 +5,7 @@
 #include <cstring>
 #include <limits>
 
+#include <wcore/log.hpp>
 #include <wcore/types.hpp>
 
 #include "common.hpp"
@@ -446,12 +447,12 @@ namespace wgfx::vulkan
 		vkEndCommandBuffer(cmd);
 	}
 
-	VkResult Presenter::render(const Context& context,
-		VkClearColorValue clearColor,
+	void Presenter::render(const Context& context,
+		glm::vec4 clearColor,
 		std::span<const DrawItem> draws) noexcept
 	{
 		if (!valid() || mPresent == VK_NULL_HANDLE)
-			return VK_SUCCESS;
+			return;
 
 		const Swapchain& swapchain{ context.swapchain() };
 
@@ -462,10 +463,16 @@ namespace wgfx::vulkan
 			mDevice, 1, &fence, VK_TRUE,
 			std::numeric_limits<u64>::max()) };
 		if (result != VK_SUCCESS)
-			return result;
+		{
+			report(result);
+			return;
+		}
 
 		if (!update_uniforms(frame, draws))
-			return VK_ERROR_MEMORY_MAP_FAILED;
+		{
+			WCORE_ERROR("failed to upload frame uniforms");
+			return;
+		}
 
 		u32 imageIndex{ 0 };
 		result = vkAcquireNextImageKHR(mDevice,
@@ -477,10 +484,14 @@ namespace wgfx::vulkan
 			result == VK_ERROR_SURFACE_LOST_KHR)
 		{
 			mNeedsRecreate = true;
-			return result;
+			report(result);
+			return;
 		}
 		if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
-			return result;
+		{
+			report(result);
+			return;
+		}
 		if (result == VK_SUBOPTIMAL_KHR)
 			mNeedsRecreate = true;
 
@@ -489,10 +500,17 @@ namespace wgfx::vulkan
 			static_cast<size_t>(imageIndex) >= mRenderFinished.size())
 		{
 			mNeedsRecreate = true;
-			return VK_ERROR_OUT_OF_DATE_KHR;
+			report(VK_ERROR_OUT_OF_DATE_KHR);
+			return;
 		}
 
-		record(frame, swapchain, imageIndex, clearColor, draws);
+		VkClearColorValue clear{};
+		clear.float32[0] = clearColor.r;
+		clear.float32[1] = clearColor.g;
+		clear.float32[2] = clearColor.b;
+		clear.float32[3] = clearColor.a;
+
+		record(frame, swapchain, imageIndex, clear, draws);
 
 		const VkSemaphore waitSemaphores[]{ mImageAvailable[frame] };
 		const VkPipelineStageFlags waitStages[]{
@@ -503,7 +521,10 @@ namespace wgfx::vulkan
 
 		result = vkResetFences(mDevice, 1, &fence);
 		if (result != VK_SUCCESS)
-			return result;
+		{
+			report(result);
+			return;
+		}
 
 		VkSubmitInfo submit{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
 		submit.waitSemaphoreCount = 1;
@@ -518,7 +539,8 @@ namespace wgfx::vulkan
 		if (result != VK_SUCCESS)
 		{
 			mNeedsRecreate = true;
-			return result;
+			report(result);
+			return;
 		}
 
 		const VkSwapchainKHR handle{ swapchain.handle() };
@@ -536,7 +558,19 @@ namespace wgfx::vulkan
 		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
 			mFrame = (frame + 1) % FramesInFlight;
 
-		return result;
+		report(result);
+	}
+
+	void Presenter::report(VkResult result) const noexcept
+	{
+		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR ||
+			result == VK_ERROR_OUT_OF_DATE_KHR ||
+			result == VK_ERROR_SURFACE_LOST_KHR)
+		{
+			return;
+		}
+
+		WCORE_ERROR("failed to render frame: {}", result_name(result));
 	}
 
 	void Presenter::destroy_swapchain_resources() noexcept

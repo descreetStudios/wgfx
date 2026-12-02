@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include <wgfx/window.hpp>
@@ -23,6 +24,7 @@ namespace wgfx::vulkan
 		VkSurfaceKHR surface() const noexcept { return mSurface.handle(); }
 		bool has_surface() const noexcept { return mSurface.valid(); }
 		unsigned api_version() const noexcept { return mInstance.api_version(); }
+		std::string api_version_string() const;
 		bool validation_enabled() const noexcept { return mInstance.validation_enabled(); }
 		bool debug_utils_enabled() const noexcept { return mInstance.debug_utils_enabled(); }
 

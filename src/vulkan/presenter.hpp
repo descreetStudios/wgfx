@@ -47,8 +47,7 @@ namespace wgfx::vulkan
 		void release() noexcept;
 		void recreate(const Context& context);
 
-		VkResult render(const Context& context,
-			VkClearColorValue clearColor,
+		void render(const Context& context, glm::vec4 clearColor,
 			std::span<const DrawItem> draws) noexcept;
 
 		void wait_idle() const noexcept;
@@ -67,6 +66,7 @@ namespace wgfx::vulkan
 		void record(unsigned frame, const Swapchain& swapchain,
 			unsigned imageIndex, VkClearColorValue clearColor,
 			std::span<const DrawItem> draws) noexcept;
+		void report(VkResult result) const noexcept;
 		void destroy_swapchain_resources() noexcept;
 		void destroy() noexcept;
 

@@ -30,6 +30,16 @@ if(NOT COMMAND catch_discover_tests)
 	include(Catch)
 endif()
 
+add_library(wgfx_public_headers OBJECT
+	"src/public_headers_test.cpp")
+
+target_link_libraries(wgfx_public_headers PRIVATE
+	wgfx::wgfx)
+
+target_compile_options(wgfx_public_headers PRIVATE
+	$<$<CXX_COMPILER_ID:MSVC>:/W4 /permissive->
+	$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>)
+
 # Target
 add_executable(wgfx_tests
 	"src/smoke_test.cpp"

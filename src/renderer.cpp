@@ -8,7 +8,6 @@
 
 #include <wcore/log.hpp>
 
-#include "vulkan/common.hpp"
 #include "vulkan/context.hpp"
 #include "vulkan/presenter.hpp"
 #include "vulkan/mesh.hpp"
@@ -45,12 +44,10 @@ namespace wgfx
 		{
 			const auto& queues{ context.queues() };
 			WCORE_INFO(
-				"Vulkan context created (api: {}.{}.{}, device: {}, "
+				"Vulkan context created (api: {}, device: {}, "
 				"graphics queue: {}, present queue: {}, validation: {}, "
 				"debug utils: {}, surface: {})",
-				VK_VERSION_MAJOR(context.api_version()),
-				VK_VERSION_MINOR(context.api_version()),
-				VK_VERSION_PATCH(context.api_version()),
+				context.api_version_string(),
 				context.device_name(),
 				queues.graphics ? static_cast<int>(*queues.graphics) : -1,
 				queues.present ? static_cast<int>(*queues.present) : -1,
@@ -190,13 +187,6 @@ namespace wgfx
 		if (mImpl->presenter.needs_recreate())
 			resize(mImpl->width, mImpl->height);
 
-		VkClearColorValue clear{};
-		const glm::vec4& color{ mImpl->clearColor };
-		clear.float32[0] = color.r;
-		clear.float32[1] = color.g;
-		clear.float32[2] = color.b;
-		clear.float32[3] = color.a;
-
 		std::vector<vulkan::DrawItem>& draws{ mImpl->draws };
 		draws.clear();
 
@@ -220,16 +210,7 @@ namespace wgfx
 				item.model });
 		}
 
-		const VkResult result{ mImpl->presenter.render(
-			mImpl->context, clear, draws) };
-
-		if (result != VK_SUCCESS &&
-			result != VK_SUBOPTIMAL_KHR &&
-			result != VK_ERROR_OUT_OF_DATE_KHR &&
-			result != VK_ERROR_SURFACE_LOST_KHR)
-		{
-			WCORE_ERROR("failed to render frame: {}",
-				vulkan::result_name(result));
-		}
+		mImpl->presenter.render(
+			mImpl->context, mImpl->clearColor, draws);
 	}
 } // namespace wgfx
