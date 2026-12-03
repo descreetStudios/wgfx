@@ -286,8 +286,8 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 	const cgltf_options options{};
 
 	CgltfOwner owner;
-	if (cgltf_parse_file(&options, filePath.c_str(), &owner.data) !=
-		cgltf_result_success)
+	if (cgltf_parse_file(&options, 
+		filePath.c_str(), &owner.data) != cgltf_result_success)
 	{
 		throw std::runtime_error(
 			"failed to parse glTF: " + filePath);
@@ -309,7 +309,7 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 	// The renderer only samples base color textures. Skip normal, ORM,
 	// emissive and occlusion maps so an unsupported encoding in a map we
 	// cannot use cannot abort the scene.
-	std::unordered_set<const cgltf_image*> base_color_images;
+	std::unordered_set<const cgltf_image*> baseColorImages;
 	for (cgltf_size i{ 0 }; i < data.materials_count; ++i)
 	{
 		const cgltf_material& material{ data.materials[i] };
@@ -319,7 +319,7 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 		const cgltf_texture_view& view{
 			material.pbr_metallic_roughness.base_color_texture };
 		if (view.texture != nullptr && view.texture->image != nullptr)
-			base_color_images.insert(view.texture->image);
+			baseColorImages.insert(view.texture->image);
 	}
 
 	std::unordered_map<const cgltf_image*,
@@ -327,7 +327,7 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 	for (cgltf_size i{ 0 }; i < data.images_count; ++i)
 	{
 		const cgltf_image& image{ data.images[i] };
-		if (base_color_images.find(&image) == base_color_images.end())
+		if (baseColorImages.find(&image) == baseColorImages.end())
 			continue;
 
 		try

@@ -58,6 +58,7 @@ add_executable(wgfx_sandbox
 	"src/window.cpp"
 	"src/scene.cpp"
 	"src/gltf_loader.cpp"
+	"src/path.cpp"
 )
 
 target_link_libraries(wgfx_sandbox 

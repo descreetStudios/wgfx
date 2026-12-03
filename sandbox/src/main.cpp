@@ -16,6 +16,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "path.hpp"
 #include "window.hpp"
 #include "scene.hpp"
 #include "gltf_loader.hpp"
@@ -145,14 +146,25 @@ int main()
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
 	// Scene //
-	constexpr const char* ScenePath{
-		"C:/Users/pc/Dev/glTF-Sample-Models/2.0/"
-		"DragonAttenuation/glTF/DragonAttenuation.gltf" };
+	if (!set_cwd_relative_to_exe()) {
+		WCORE_CRITICAL(
+			"failed to set working directory to: {}",
+			executable_dir().string());
+		glfwDestroyWindow(window);
+		glfwTerminate();
+		return 1;
+	}
+
+	const std::filesystem::path ModelsPath{ 
+		"../../../sandbox/res/models/" };
+
+	const std::filesystem::path ScenePath{
+		ModelsPath / "DragonAttenuation/glTF/DragonAttenuation.gltf" };
 
 	Node root;
 	try
 	{
-		root = load_gltf(*renderer, ScenePath);
+		root = load_gltf(*renderer, ScenePath.string());
 	}
 	catch (const std::exception& ex)
 	{
