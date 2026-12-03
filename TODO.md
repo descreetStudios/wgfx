@@ -52,20 +52,20 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ### 3. Texture format abstraction
 
-- [ ] Extend `TextureDesc` in `include/wgfx/frame.hpp`:
+- [x] Extend `TextureDesc` in `include/wgfx/frame.hpp`:
   - format: `RGBA8Srgb`, `RGBA8Unorm`, `RGBA16Float`, `RG16Float`
   - type: 2D / cube
   - layer count / face count
   - mip count or `generate_mips` flag
   - sampler options: wrap U/V/W, min/mag filter (glTF samplers)
-- [ ] Update `src/vulkan/texture.hpp/.cpp`:
+- [x] Update `src/vulkan/texture.hpp/.cpp`:
   - map the new formats to `VkFormat`
   - create the correct image type and array layers
   - upload 2D, cube-face, and mip data
   - generate mips for linear and sRGB formats
   - keep sRGB only for base color and emissive; ORM/normal/AO must be linear
-- [ ] Pass the format through `Renderer::create_texture`.
-- [ ] Add default 1x1 textures for material slots: white, flat normal `(128, 128, 255)`, black emissive.
+- [x] Pass the format through `Renderer::create_texture`.
+- [x] Add default 1x1 textures for material slots: white, flat normal `(128, 128, 255)`, black emissive.
 
 ### 4. Material descriptor growth
 
@@ -358,7 +358,7 @@ Do this after Phase 4 so the PBR shader, frame flow, and render-target abstracti
 
 ## Ordering summary
 
-1. Phase 1 items 1–3 and 5 (uniform split, material flow, texture formats, normal matrix). **Done: 1, 2, and 5.**
+1. Phase 1 items 1–3 and 5 (uniform split, material flow, texture formats, normal matrix). **Done: 1, 2, 3, and 5.**
 2. Phase 2 (PBR core).
 3. Phase 1 item 4 and 6 plus Phase 3 (material maps).
 4. Phase 4 (full IBL).

@@ -43,11 +43,54 @@ namespace wgfx
 		std::span<const u32> indices;
 	};
 
+	enum class TextureFormat : u8
+	{
+		RGBA8Srgb,
+		RGBA8Unorm,
+		RGBA16Float,
+		RG16Float,
+	};
+
+	enum class TextureType : u8
+	{
+		Texture2D,
+		Cube,
+	};
+
+	enum class TextureWrap : u8
+	{
+		Repeat,
+		MirroredRepeat,
+		ClampToEdge,
+		ClampToBorder,
+	};
+
+	enum class TextureFilter : u8
+	{
+		Nearest,
+		Linear,
+	};
+
+	struct TextureSamplerDesc
+	{
+		TextureWrap wrapU{ TextureWrap::Repeat };
+		TextureWrap wrapV{ TextureWrap::Repeat };
+		TextureWrap wrapW{ TextureWrap::Repeat };
+		TextureFilter minFilter{ TextureFilter::Linear };
+		TextureFilter magFilter{ TextureFilter::Linear };
+	};
+
 	struct TextureDesc
 	{
 		unsigned width{ 0 };
 		unsigned height{ 0 };
 		std::span<const u8> pixels;
+		TextureFormat format{ TextureFormat::RGBA8Srgb };
+		TextureType type{ TextureType::Texture2D };
+		unsigned layers{ 0 };
+		unsigned mipLevels{ 0 };
+		bool generateMips{ true };
+		TextureSamplerDesc sampler{};
 	};
 
 	struct MaterialDesc

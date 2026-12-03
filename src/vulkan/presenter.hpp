@@ -87,6 +87,26 @@ namespace wgfx::vulkan
 			return mDefaultTexture.sampler();
 		}
 
+		VkImageView default_normal_view() const noexcept
+		{
+			return mDefaultNormalTexture.view();
+		}
+
+		VkSampler default_normal_sampler() const noexcept
+		{
+			return mDefaultNormalTexture.sampler();
+		}
+
+		VkImageView default_emissive_view() const noexcept
+		{
+			return mDefaultEmissiveTexture.view();
+		}
+
+		VkSampler default_emissive_sampler() const noexcept
+		{
+			return mDefaultEmissiveTexture.sampler();
+		}
+
 		VkDescriptorSet default_material_set() const noexcept
 		{
 			return mDefaultMaterialSet;
@@ -140,6 +160,8 @@ namespace wgfx::vulkan
 		std::array<VkDescriptorSet, FramesInFlight> mObjectSets{};
 		VkDescriptorSet mDefaultMaterialSet{ VK_NULL_HANDLE };
 		Texture mDefaultTexture;
+		Texture mDefaultNormalTexture;
+		Texture mDefaultEmissiveTexture;
 
 		VkCommandPool mCommandPool{ VK_NULL_HANDLE };
 		std::vector<VkCommandBuffer> mCommands;

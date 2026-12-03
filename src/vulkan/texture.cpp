@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <vector>
 
 #include "allocator.hpp"
 #include "buffer.hpp"
@@ -37,12 +38,76 @@ namespace wgfx::vulkan
 			return levels;
 		}
 
+		VkFormat to_vk_format(TextureFormat format) noexcept
+		{
+			switch (format)
+			{
+			case TextureFormat::RGBA8Srgb:
+				return VK_FORMAT_R8G8B8A8_SRGB;
+			case TextureFormat::RGBA8Unorm:
+				return VK_FORMAT_R8G8B8A8_UNORM;
+			case TextureFormat::RGBA16Float:
+				return VK_FORMAT_R16G16B16A16_SFLOAT;
+			case TextureFormat::RG16Float:
+				return VK_FORMAT_R16G16_SFLOAT;
+			}
+
+			return VK_FORMAT_UNDEFINED;
+		}
+
+		unsigned bytes_per_pixel(TextureFormat format) noexcept
+		{
+			switch (format)
+			{
+			case TextureFormat::RGBA8Srgb:
+			case TextureFormat::RGBA8Unorm:
+				return 4;
+			case TextureFormat::RGBA16Float:
+				return 8;
+			case TextureFormat::RG16Float:
+				return 4;
+			}
+
+			return 0;
+		}
+
+		bool supports_linear_filter(TextureFormat format) noexcept
+		{
+			return format == TextureFormat::RGBA8Srgb ||
+				format == TextureFormat::RGBA8Unorm;
+		}
+
+		VkSamplerAddressMode to_address_mode(
+			TextureWrap wrap) noexcept
+		{
+			switch (wrap)
+			{
+			case TextureWrap::Repeat:
+				return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+			case TextureWrap::MirroredRepeat:
+				return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+			case TextureWrap::ClampToEdge:
+				return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+			case TextureWrap::ClampToBorder:
+				return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+			}
+
+			return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+		}
+
+		VkFilter to_vk_filter(TextureFilter filter) noexcept
+		{
+			return filter == TextureFilter::Nearest
+				? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+		}
+
 		void transition_image(VkCommandBuffer cmd, VkImage image,
 			VkImageLayout oldLayout, VkImageLayout newLayout,
 			VkAccessFlags srcAccess, VkAccessFlags dstAccess,
 			VkPipelineStageFlags srcStage,
 			VkPipelineStageFlags dstStage,
-			unsigned baseMip = 0, unsigned levelCount = 1)
+			unsigned baseMip, unsigned levelCount,
+			unsigned baseLayer, unsigned layerCount)
 		{
 			VkImageMemoryBarrier barrier{
 				VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
@@ -55,8 +120,8 @@ namespace wgfx::vulkan
 				VK_IMAGE_ASPECT_COLOR_BIT;
 			barrier.subresourceRange.baseMipLevel = baseMip;
 			barrier.subresourceRange.levelCount = levelCount;
-			barrier.subresourceRange.baseArrayLayer = 0;
-			barrier.subresourceRange.layerCount = 1;
+			barrier.subresourceRange.baseArrayLayer = baseLayer;
+			barrier.subresourceRange.layerCount = layerCount;
 			barrier.srcAccessMask = srcAccess;
 			barrier.dstAccessMask = dstAccess;
 
@@ -66,20 +131,23 @@ namespace wgfx::vulkan
 
 		void upload_pixels(const Allocator& allocator, VkQueue queue,
 			unsigned queueFamily, VkImage image,
-			unsigned width, unsigned height, unsigned mipLevels,
-			std::span<const u8> pixels)
+			const TextureDesc& desc, unsigned mipLevels,
+			unsigned layers)
 		{
-			const VkDeviceSize size{
-				static_cast<VkDeviceSize>(width) * height * 4u };
+			const unsigned pixelSize{ bytes_per_pixel(desc.format) };
+			const VkDeviceSize layerSize{
+				static_cast<VkDeviceSize>(desc.width) *
+				desc.height * pixelSize };
+			const VkDeviceSize totalSize{ layerSize * layers };
 
-			Buffer staging{ allocator, size,
+			Buffer staging{ allocator, totalSize,
 				VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 				VMA_MEMORY_USAGE_AUTO,
 				VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT };
 
 			void* mapped{ staging.map() };
-			std::memcpy(mapped, pixels.data(),
-				static_cast<std::size_t>(size));
+			std::memcpy(mapped, desc.pixels.data(),
+				static_cast<std::size_t>(totalSize));
 			staging.unmap();
 
 			if (!staging.flush())
@@ -124,75 +192,84 @@ namespace wgfx::vulkan
 				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 				0, VK_ACCESS_TRANSFER_WRITE_BIT,
 				VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-				VK_PIPELINE_STAGE_TRANSFER_BIT);
+				VK_PIPELINE_STAGE_TRANSFER_BIT,
+				0, mipLevels, 0, layers);
 
-			VkBufferImageCopy region{};
-			region.imageSubresource.aspectMask =
-				VK_IMAGE_ASPECT_COLOR_BIT;
-			region.imageSubresource.mipLevel = 0;
-			region.imageSubresource.baseArrayLayer = 0;
-			region.imageSubresource.layerCount = 1;
-			region.imageExtent = { width, height, 1 };
+			std::vector<VkBufferImageCopy> regions(layers);
+
+			for (unsigned layer{ 0 }; layer < layers; ++layer)
+			{
+				VkBufferImageCopy& region{ regions[layer] };
+				region.bufferOffset = layerSize * layer;
+				region.imageSubresource.aspectMask =
+					VK_IMAGE_ASPECT_COLOR_BIT;
+				region.imageSubresource.mipLevel = 0;
+				region.imageSubresource.baseArrayLayer = layer;
+				region.imageSubresource.layerCount = 1;
+				region.imageExtent = {
+					desc.width, desc.height, 1 };
+			}
 
 			vkCmdCopyBufferToImage(cmd, staging.handle(), image,
-				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+				layers, regions.data());
 
-			unsigned mipWidth{ width };
-			unsigned mipHeight{ height };
+			const VkFilter filter{ supports_linear_filter(desc.format)
+				? VK_FILTER_LINEAR : VK_FILTER_NEAREST };
+
+			unsigned mipWidth{ desc.width };
+			unsigned mipHeight{ desc.height };
 
 			for (unsigned level{ 1 }; level < mipLevels; ++level)
 			{
-				transition_image(cmd, image,
-					VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-					VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					VK_ACCESS_TRANSFER_WRITE_BIT,
-					VK_ACCESS_TRANSFER_READ_BIT,
-					VK_PIPELINE_STAGE_TRANSFER_BIT,
-					VK_PIPELINE_STAGE_TRANSFER_BIT,
-					level - 1, 1);
-
-				transition_image(cmd, image,
-					VK_IMAGE_LAYOUT_UNDEFINED,
-					VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-					0, VK_ACCESS_TRANSFER_WRITE_BIT,
-					VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-					VK_PIPELINE_STAGE_TRANSFER_BIT,
-					level, 1);
-
 				const unsigned nextWidth{
 					std::max(mipWidth / 2, 1u) };
 				const unsigned nextHeight{
 					std::max(mipHeight / 2, 1u) };
 
-				VkImageBlit blit{};
-				blit.srcSubresource.aspectMask =
-					VK_IMAGE_ASPECT_COLOR_BIT;
-				blit.srcSubresource.mipLevel = level - 1;
-				blit.srcSubresource.layerCount = 1;
-				blit.srcOffsets[1] = {
-					static_cast<int32_t>(mipWidth),
-					static_cast<int32_t>(mipHeight), 1 };
-				blit.dstSubresource.aspectMask =
-					VK_IMAGE_ASPECT_COLOR_BIT;
-				blit.dstSubresource.mipLevel = level;
-				blit.dstSubresource.layerCount = 1;
-				blit.dstOffsets[1] = {
-					static_cast<int32_t>(nextWidth),
-					static_cast<int32_t>(nextHeight), 1 };
+				for (unsigned layer{ 0 }; layer < layers; ++layer)
+				{
+					transition_image(cmd, image,
+						VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+						VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						VK_ACCESS_TRANSFER_WRITE_BIT,
+						VK_ACCESS_TRANSFER_READ_BIT,
+						VK_PIPELINE_STAGE_TRANSFER_BIT,
+						VK_PIPELINE_STAGE_TRANSFER_BIT,
+						level - 1, 1, layer, 1);
 
-				vkCmdBlitImage(cmd, image,
-					VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-					1, &blit, VK_FILTER_LINEAR);
+					VkImageBlit blit{};
+					blit.srcSubresource.aspectMask =
+						VK_IMAGE_ASPECT_COLOR_BIT;
+					blit.srcSubresource.mipLevel = level - 1;
+					blit.srcSubresource.baseArrayLayer = layer;
+					blit.srcSubresource.layerCount = 1;
+					blit.srcOffsets[1] = {
+						static_cast<int32_t>(mipWidth),
+						static_cast<int32_t>(mipHeight), 1 };
+					blit.dstSubresource.aspectMask =
+						VK_IMAGE_ASPECT_COLOR_BIT;
+					blit.dstSubresource.mipLevel = level;
+					blit.dstSubresource.baseArrayLayer = layer;
+					blit.dstSubresource.layerCount = 1;
+					blit.dstOffsets[1] = {
+						static_cast<int32_t>(nextWidth),
+						static_cast<int32_t>(nextHeight), 1 };
 
-				transition_image(cmd, image,
-					VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-					VK_ACCESS_TRANSFER_READ_BIT,
-					VK_ACCESS_SHADER_READ_BIT,
-					VK_PIPELINE_STAGE_TRANSFER_BIT,
-					VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-					level - 1, 1);
+					vkCmdBlitImage(cmd, image,
+						VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+						1, &blit, filter);
+
+					transition_image(cmd, image,
+						VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+						VK_ACCESS_TRANSFER_READ_BIT,
+						VK_ACCESS_SHADER_READ_BIT,
+						VK_PIPELINE_STAGE_TRANSFER_BIT,
+						VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+						level - 1, 1, layer, 1);
+				}
 
 				mipWidth = nextWidth;
 				mipHeight = nextHeight;
@@ -205,7 +282,7 @@ namespace wgfx::vulkan
 				VK_ACCESS_SHADER_READ_BIT,
 				VK_PIPELINE_STAGE_TRANSFER_BIT,
 				VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-				mipLevels - 1, 1);
+				mipLevels - 1, 1, 0, layers);
 
 			result = vkEndCommandBuffer(cmd);
 			if (result != VK_SUCCESS)
@@ -226,10 +303,9 @@ namespace wgfx::vulkan
 	} // namespace
 
 	Texture::Texture(const Allocator& allocator, VkQueue queue,
-		unsigned queueFamily, unsigned width, unsigned height,
-		std::span<const u8> pixels)
+		unsigned queueFamily, const TextureDesc& desc)
 	{
-		create(allocator, queue, queueFamily, width, height, pixels);
+		create(allocator, queue, queueFamily, desc);
 	}
 
 	Texture::~Texture()
@@ -246,6 +322,7 @@ namespace wgfx::vulkan
 		, mSampler{ other.mSampler }
 		, mWidth{ other.mWidth }
 		, mHeight{ other.mHeight }
+		, mLayers{ other.mLayers }
 		, mMipLevels{ other.mMipLevels }
 	{
 		other.mDevice = VK_NULL_HANDLE;
@@ -256,6 +333,7 @@ namespace wgfx::vulkan
 		other.mSampler = VK_NULL_HANDLE;
 		other.mWidth = 0;
 		other.mHeight = 0;
+		other.mLayers = 0;
 		other.mMipLevels = 0;
 	}
 
@@ -272,6 +350,7 @@ namespace wgfx::vulkan
 			mSampler = other.mSampler;
 			mWidth = other.mWidth;
 			mHeight = other.mHeight;
+			mLayers = other.mLayers;
 			mMipLevels = other.mMipLevels;
 
 			other.mDevice = VK_NULL_HANDLE;
@@ -282,6 +361,7 @@ namespace wgfx::vulkan
 			other.mSampler = VK_NULL_HANDLE;
 			other.mWidth = 0;
 			other.mHeight = 0;
+			other.mLayers = 0;
 			other.mMipLevels = 0;
 		}
 
@@ -289,34 +369,57 @@ namespace wgfx::vulkan
 	}
 
 	void Texture::create(const Allocator& allocator, VkQueue queue,
-		unsigned queueFamily, unsigned width, unsigned height,
-		std::span<const u8> pixels)
+		unsigned queueFamily, const TextureDesc& desc)
 	{
 		destroy();
 
+		const VkFormat format{ to_vk_format(desc.format) };
+		const unsigned pixelSize{ bytes_per_pixel(desc.format) };
+		const unsigned layers{ desc.layers != 0 ? desc.layers :
+			(desc.type == TextureType::Cube ? 6u : 1u) };
+
+		if (format == VK_FORMAT_UNDEFINED || pixelSize == 0 ||
+			desc.width == 0 || desc.height == 0 ||
+			(desc.type == TextureType::Cube &&
+				(desc.width != desc.height || layers % 6 != 0)))
+		{
+			fail(VK_ERROR_INITIALIZATION_FAILED,
+				"creating an invalid texture");
+		}
+
 		const std::size_t expected{
-			static_cast<std::size_t>(width) * height * 4u };
-		if (width == 0 || height == 0 ||
-			pixels.size() < expected)
+			static_cast<std::size_t>(desc.width) * desc.height *
+			pixelSize * layers };
+		if (desc.pixels.size() < expected)
 		{
 			fail(VK_ERROR_INITIALIZATION_FAILED,
 				"creating an empty texture");
 		}
 
+		const unsigned fullMipLevels{
+			mip_level_count(desc.width, desc.height) };
+		unsigned mipLevels{ 1 };
+		if (desc.generateMips)
+		{
+			mipLevels = desc.mipLevels == 0 ? fullMipLevels :
+				std::min(desc.mipLevels, fullMipLevels);
+			mipLevels = std::max(1u, mipLevels);
+		}
+
 		mDevice = allocator.device();
 		mAllocator = allocator.handle();
-
-		const unsigned mipLevels{ mip_level_count(width, height) };
 
 		try
 		{
 			VkImageCreateInfo imageInfo{
 				VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+			imageInfo.flags = desc.type == TextureType::Cube
+				? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
 			imageInfo.imageType = VK_IMAGE_TYPE_2D;
-			imageInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
-			imageInfo.extent = { width, height, 1 };
+			imageInfo.format = format;
+			imageInfo.extent = { desc.width, desc.height, 1 };
 			imageInfo.mipLevels = mipLevels;
-			imageInfo.arrayLayers = 1;
+			imageInfo.arrayLayers = layers;
 			imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
 			imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 			imageInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT |
@@ -337,14 +440,15 @@ namespace wgfx::vulkan
 			VkImageViewCreateInfo viewInfo{
 				VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
 			viewInfo.image = mImage;
-			viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-			viewInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
+			viewInfo.viewType = desc.type == TextureType::Cube
+				? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
+			viewInfo.format = format;
 			viewInfo.subresourceRange.aspectMask =
 				VK_IMAGE_ASPECT_COLOR_BIT;
 			viewInfo.subresourceRange.baseMipLevel = 0;
 			viewInfo.subresourceRange.levelCount = mipLevels;
 			viewInfo.subresourceRange.baseArrayLayer = 0;
-			viewInfo.subresourceRange.layerCount = 1;
+			viewInfo.subresourceRange.layerCount = layers;
 
 			result = vkCreateImageView(
 				mDevice, &viewInfo, nullptr, &mView);
@@ -353,16 +457,20 @@ namespace wgfx::vulkan
 
 			VkSamplerCreateInfo samplerInfo{
 				VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
-			samplerInfo.magFilter = VK_FILTER_LINEAR;
-			samplerInfo.minFilter = VK_FILTER_LINEAR;
+			samplerInfo.magFilter =
+				to_vk_filter(desc.sampler.magFilter);
+			samplerInfo.minFilter =
+				to_vk_filter(desc.sampler.minFilter);
 			samplerInfo.mipmapMode =
-				VK_SAMPLER_MIPMAP_MODE_LINEAR;
+				desc.sampler.minFilter == TextureFilter::Linear
+					? VK_SAMPLER_MIPMAP_MODE_LINEAR
+					: VK_SAMPLER_MIPMAP_MODE_NEAREST;
 			samplerInfo.addressModeU =
-				VK_SAMPLER_ADDRESS_MODE_REPEAT;
+				to_address_mode(desc.sampler.wrapU);
 			samplerInfo.addressModeV =
-				VK_SAMPLER_ADDRESS_MODE_REPEAT;
+				to_address_mode(desc.sampler.wrapV);
 			samplerInfo.addressModeW =
-				VK_SAMPLER_ADDRESS_MODE_REPEAT;
+				to_address_mode(desc.sampler.wrapW);
 			samplerInfo.anisotropyEnable = VK_FALSE;
 			samplerInfo.maxAnisotropy = 1.0f;
 			samplerInfo.compareEnable = VK_FALSE;
@@ -378,10 +486,11 @@ namespace wgfx::vulkan
 				fail(result, "vkCreateSampler (texture)");
 
 			upload_pixels(allocator, queue, queueFamily,
-				mImage, width, height, mipLevels, pixels);
+				mImage, desc, mipLevels, layers);
 
-			mWidth = width;
-			mHeight = height;
+			mWidth = desc.width;
+			mHeight = desc.height;
+			mLayers = layers;
 			mMipLevels = mipLevels;
 		}
 		catch (...)
@@ -410,6 +519,7 @@ namespace wgfx::vulkan
 		mSampler = VK_NULL_HANDLE;
 		mWidth = 0;
 		mHeight = 0;
+		mLayers = 0;
 		mMipLevels = 0;
 	}
 } // namespace wgfx::vulkan

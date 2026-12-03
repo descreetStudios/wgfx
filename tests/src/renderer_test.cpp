@@ -223,6 +223,57 @@ TEST_CASE("renderer accepts opaque handles and a render frame",
 	renderer->destroy_mesh(mesh);
 }
 
+TEST_CASE("renderer creates textures with explicit formats and cube faces",
+	"[renderer][gpu]")
+{
+	auto renderer = wgfx::Renderer::create(
+		{}, wgfx::NativeWindow{});
+	REQUIRE(renderer != nullptr);
+
+	std::vector<u8> rgba8(4u * 4u * 4u, 255);
+
+	wgfx::TextureDesc unorm{ 4, 4, rgba8 };
+	unorm.format = wgfx::TextureFormat::RGBA8Unorm;
+	unorm.sampler.wrapU = wgfx::TextureWrap::ClampToEdge;
+	unorm.sampler.minFilter = wgfx::TextureFilter::Nearest;
+
+	const wgfx::TextureHandle unormTexture{
+		renderer->create_texture(unorm) };
+	REQUIRE(unormTexture);
+
+	std::vector<u8> rgba16f(4u * 4u * 8u, 0);
+	wgfx::TextureDesc hdr{ 4, 4, rgba16f };
+	hdr.format = wgfx::TextureFormat::RGBA16Float;
+	hdr.generateMips = false;
+
+	const wgfx::TextureHandle hdrTexture{
+		renderer->create_texture(hdr) };
+	REQUIRE(hdrTexture);
+
+	std::vector<u8> rg16f(4u * 4u * 4u, 0);
+	wgfx::TextureDesc brdf{ 4, 4, rg16f };
+	brdf.format = wgfx::TextureFormat::RG16Float;
+	brdf.generateMips = false;
+
+	const wgfx::TextureHandle brdfTexture{
+		renderer->create_texture(brdf) };
+	REQUIRE(brdfTexture);
+
+	std::vector<u8> cube(4u * 4u * 4u * 6u, 255);
+	wgfx::TextureDesc cubeDesc{ 4, 4, cube };
+	cubeDesc.type = wgfx::TextureType::Cube;
+	cubeDesc.layers = 6;
+
+	const wgfx::TextureHandle cubeTexture{
+		renderer->create_texture(cubeDesc) };
+	REQUIRE(cubeTexture);
+
+	renderer->destroy_texture(cubeTexture);
+	renderer->destroy_texture(brdfTexture);
+	renderer->destroy_texture(hdrTexture);
+	renderer->destroy_texture(unormTexture);
+}
+
 TEST_CASE("renderer clear color is configurable",
 	"[renderer][gpu]")
 {

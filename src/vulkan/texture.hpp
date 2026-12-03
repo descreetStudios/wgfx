@@ -7,6 +7,8 @@
 
 #include <vulkan/vulkan.h>
 
+#include <wgfx/frame.hpp>
+
 #include "vma.hpp"
 
 namespace wgfx::vulkan
@@ -18,8 +20,7 @@ namespace wgfx::vulkan
 	public:
 		Texture() = default;
 		Texture(const Allocator& allocator, VkQueue queue,
-			unsigned queueFamily, unsigned width, unsigned height,
-			std::span<const u8> pixels);
+			unsigned queueFamily, const TextureDesc& desc);
 		~Texture();
 
 		Texture(const Texture&) = delete;
@@ -33,11 +34,11 @@ namespace wgfx::vulkan
 		VkSampler sampler() const noexcept { return mSampler; }
 		unsigned width() const noexcept { return mWidth; }
 		unsigned height() const noexcept { return mHeight; }
+		unsigned layers() const noexcept { return mLayers; }
 		unsigned mip_levels() const noexcept { return mMipLevels; }
 
 		void create(const Allocator& allocator, VkQueue queue,
-			unsigned queueFamily, unsigned width, unsigned height,
-			std::span<const u8> pixels);
+			unsigned queueFamily, const TextureDesc& desc);
 		void destroy() noexcept;
 
 	private:
@@ -49,6 +50,7 @@ namespace wgfx::vulkan
 		VkSampler mSampler{ VK_NULL_HANDLE };
 		unsigned mWidth{ 0 };
 		unsigned mHeight{ 0 };
+		unsigned mLayers{ 0 };
 		unsigned mMipLevels{ 0 };
 	};
 } // namespace wgfx::vulkan

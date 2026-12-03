@@ -236,7 +236,7 @@ namespace wgfx
 			mImpl->context.allocator(),
 			mImpl->context.graphics_queue(),
 			mImpl->context.queues().graphics.value_or(0),
-			texture.width, texture.height, texture.pixels);
+			texture);
 
 		++mImpl->nextTexture;
 		return TextureHandle{ id };

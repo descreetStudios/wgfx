@@ -169,11 +169,30 @@ namespace wgfx::vulkan
 	void Presenter::create_default_texture(const Context& context)
 	{
 		const u8 white[]{ 255, 255, 255, 255 };
+		const u8 flatNormal[]{ 128, 128, 255, 255 };
+		const u8 black[]{ 0, 0, 0, 255 };
 
-		mDefaultTexture.create(context.allocator(),
-			context.graphics_queue(),
-			context.queues().graphics.value_or(0),
-			1, 1, white);
+		const auto create = [&context](Texture& texture,
+			const u8* pixels, TextureFormat format)
+		{
+			TextureDesc desc;
+			desc.width = 1;
+			desc.height = 1;
+			desc.pixels = { pixels, 4 };
+			desc.format = format;
+			desc.generateMips = false;
+
+			texture.create(context.allocator(),
+				context.graphics_queue(),
+				context.queues().graphics.value_or(0),
+				desc);
+		};
+
+		create(mDefaultTexture, white, TextureFormat::RGBA8Srgb);
+		create(mDefaultNormalTexture, flatNormal,
+			TextureFormat::RGBA8Unorm);
+		create(mDefaultEmissiveTexture, black,
+			TextureFormat::RGBA8Srgb);
 
 		mDefaultMaterialSet = create_material_set(
 			mDefaultTexture.view(), mDefaultTexture.sampler());
@@ -875,6 +894,8 @@ namespace wgfx::vulkan
 		destroy_swapchain_resources();
 
 		mDefaultTexture.destroy();
+		mDefaultNormalTexture.destroy();
+		mDefaultEmissiveTexture.destroy();
 		mDefaultMaterialSet = VK_NULL_HANDLE;
 
 		if (mMaterialPool != VK_NULL_HANDLE)
