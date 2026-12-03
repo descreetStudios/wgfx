@@ -10,16 +10,62 @@ if(NOT TARGET glfw)
 	FetchContent_MakeAvailable(glfw)
 endif()
 
+# cgltf
+FetchContent_Declare(cgltf
+	GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
+	GIT_TAG v1.15
+	GIT_SHALLOW TRUE)
+
+FetchContent_MakeAvailable(cgltf)
+
+# stb (stb_image)
+FetchContent_Declare(stb
+	GIT_REPOSITORY https://github.com/nothings/stb.git
+	GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
+
+FetchContent_MakeAvailable(stb)
+
+enable_language(C)
+
+add_library(wgfx_cgltf STATIC
+	"src/cgltf_impl.c"
+)
+
+target_include_directories(wgfx_cgltf PUBLIC
+	"${cgltf_SOURCE_DIR}"
+)
+
+target_compile_options(wgfx_cgltf PRIVATE
+	$<$<C_COMPILER_ID:MSVC>:/W0>
+	$<$<NOT:$<C_COMPILER_ID:MSVC>>:-w>
+)
+
+add_library(wgfx_stb STATIC
+	"src/stb_impl.c"
+)
+
+target_include_directories(wgfx_stb PUBLIC
+	"${stb_SOURCE_DIR}"
+)
+
+target_compile_options(wgfx_stb PRIVATE
+	$<$<C_COMPILER_ID:MSVC>:/W0>
+	$<$<NOT:$<C_COMPILER_ID:MSVC>>:-w>
+)
+
 add_executable(wgfx_sandbox 
 	"src/main.cpp"
 	"src/window.cpp"
 	"src/scene.cpp"
+	"src/gltf_loader.cpp"
 )
 
 target_link_libraries(wgfx_sandbox 
 PRIVATE 
 	wgfx::wgfx
 	glfw
+	wgfx_cgltf
+	wgfx_stb
 )
 
 if(APPLE)

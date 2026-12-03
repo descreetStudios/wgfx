@@ -1,0 +1,381 @@
+#include "gltf_loader.hpp"
+
+#include <cstring>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include <wcore/log.hpp>
+
+#include <cgltf.h>
+#include <stb_image.h>
+
+namespace
+{
+	struct CgltfOwner
+	{
+		cgltf_data* data{ nullptr };
+
+		~CgltfOwner()
+		{
+			if (data != nullptr)
+				cgltf_free(data);
+		}
+	};
+
+	std::string directory_of(const std::string& path)
+	{
+		const std::size_t slash{ path.find_last_of("/\\") };
+		return slash == std::string::npos
+			? std::string{}
+			: path.substr(0, slash + 1);
+	}
+
+	std::string image_label(const cgltf_image& image)
+	{
+		if (image.uri != nullptr)
+			return image.uri;
+		if (image.name != nullptr)
+			return image.name;
+		return "<unnamed>";
+	}
+
+	wgfx::TextureHandle create_texture(wgfx::Renderer& renderer,
+		const cgltf_image& image, const std::string& directory)
+	{
+		int width{ 0 };
+		int height{ 0 };
+		stbi_uc* pixels{ nullptr };
+
+		if (image.buffer_view != nullptr)
+		{
+			const stbi_uc* data{ static_cast<const stbi_uc*>(
+				cgltf_buffer_view_data(image.buffer_view)) };
+			pixels = stbi_load_from_memory(data,
+				static_cast<int>(image.buffer_view->size),
+				&width, &height, nullptr, 4);
+		}
+		else if (image.uri != nullptr &&
+			std::strncmp(image.uri, "data:", 5) != 0)
+		{
+			const std::string path{ directory + image.uri };
+			pixels = stbi_load(path.c_str(), &width, &height,
+				nullptr, 4);
+		}
+
+		if (pixels == nullptr)
+		{
+			throw std::runtime_error(
+				"failed to decode glTF image '" + image_label(image) +
+				"': " + stbi_failure_reason());
+		}
+
+		const std::span<const u8> view{ pixels,
+			static_cast<std::size_t>(width) * height * 4u };
+		const wgfx::TextureHandle texture{ renderer.create_texture(
+			{ static_cast<unsigned>(width),
+				static_cast<unsigned>(height), view }) };
+
+		stbi_image_free(pixels);
+		return texture;
+	}
+
+	std::vector<wgfx::MaterialHandle> create_materials(
+		wgfx::Renderer& renderer, const cgltf_data& data,
+		const std::unordered_map<const cgltf_image*,
+			wgfx::TextureHandle>& textures)
+	{
+		std::vector<wgfx::MaterialHandle> materials(
+			data.materials_count);
+
+		for (cgltf_size i{ 0 }; i < data.materials_count; ++i)
+		{
+			const cgltf_material& source{ data.materials[i] };
+
+			wgfx::MaterialDesc desc;
+			if (source.has_pbr_metallic_roughness)
+			{
+				const cgltf_pbr_metallic_roughness& pbr{
+					source.pbr_metallic_roughness };
+
+				desc.baseColor = { pbr.base_color_factor[0],
+					pbr.base_color_factor[1],
+					pbr.base_color_factor[2],
+					pbr.base_color_factor[3] };
+				desc.metallic = pbr.metallic_factor;
+				desc.roughness = pbr.roughness_factor;
+
+				// The renderer samples only the base color texture, so a
+				// material driven by a metallic-roughness map (metallic
+				// defaults to 1) would shade almost black. Use a dielectric
+				// response so the base color stays visible.
+				if (pbr.metallic_roughness_texture.texture != nullptr)
+					desc.metallic = 0.0f;
+
+				if (pbr.base_color_texture.texture != nullptr &&
+					pbr.base_color_texture.texture->image != nullptr)
+				{
+					const auto found{ textures.find(
+						pbr.base_color_texture.texture->image) };
+					if (found != textures.end())
+						desc.baseColorTexture = found->second;
+				}
+			}
+
+			// TODO: Approximate transmission with the volume attenuation color,
+			// since the renderer has no transmission pass yet.
+			if (source.has_transmission &&
+				source.transmission.transmission_factor > 0.0f &&
+				source.has_volume && !desc.baseColorTexture)
+			{
+				desc.baseColor = {
+					source.volume.attenuation_color[0],
+					source.volume.attenuation_color[1],
+					source.volume.attenuation_color[2], 1.0f };
+			}
+
+			materials[i] = renderer.create_material(desc);
+		}
+
+		return materials;
+	}
+
+	wgfx::MeshHandle create_mesh(wgfx::Renderer& renderer,
+		const cgltf_primitive& primitive)
+	{
+		if (primitive.type != cgltf_primitive_type_triangles)
+			return {};
+
+		const cgltf_accessor* positions{ cgltf_find_accessor(
+			&primitive, cgltf_attribute_type_position, 0) };
+		if (positions == nullptr || positions->count == 0)
+			return {};
+
+		const cgltf_accessor* normals{ cgltf_find_accessor(
+			&primitive, cgltf_attribute_type_normal, 0) };
+		const cgltf_accessor* uvs{ cgltf_find_accessor(
+			&primitive, cgltf_attribute_type_texcoord, 0) };
+
+		std::vector<wgfx::Vertex> vertices(positions->count);
+
+		for (cgltf_size i{ 0 }; i < positions->count; ++i)
+		{
+			wgfx::Vertex& vertex{ vertices[i] };
+			cgltf_accessor_read_float(positions, i,
+				&vertex.position.x, 3);
+
+			if (normals != nullptr)
+			{
+				cgltf_accessor_read_float(normals, i,
+					&vertex.normal.x, 3);
+			}
+			else vertex.normal = { 0.0f, 1.0f, 0.0f };
+
+			if (uvs != nullptr)
+			{
+				cgltf_accessor_read_float(uvs, i,
+					&vertex.uv.x, 2);
+			}
+			else vertex.uv = { 0.0f, 0.0f };
+		}
+
+		std::vector<u32> indices;
+		if (primitive.indices != nullptr)
+		{
+			indices.resize(primitive.indices->count);
+			for (cgltf_size i{ 0 };
+				i < primitive.indices->count; ++i)
+			{
+				indices[i] = static_cast<u32>(
+					cgltf_accessor_read_index(
+						primitive.indices, i));
+			}
+		}
+		else
+		{
+			indices.resize(positions->count);
+			for (cgltf_size i{ 0 }; i < positions->count; ++i)
+				indices[i] = static_cast<u32>(i);
+		}
+
+		return renderer.create_mesh({ vertices, indices });
+	}
+
+	std::vector<std::vector<wgfx::MeshHandle>> create_meshes(
+		wgfx::Renderer& renderer, const cgltf_data& data)
+	{
+		std::vector<std::vector<wgfx::MeshHandle>> meshes(
+			data.meshes_count);
+
+		for (cgltf_size i{ 0 }; i < data.meshes_count; ++i)
+		{
+			const cgltf_mesh& mesh{ data.meshes[i] };
+			meshes[i].resize(mesh.primitives_count);
+
+			for (cgltf_size j{ 0 };
+				j < mesh.primitives_count; ++j)
+			{
+				meshes[i][j] = create_mesh(
+					renderer, mesh.primitives[j]);
+			}
+		}
+
+		return meshes;
+	}
+
+	Node build_node(const cgltf_data& data,
+		const cgltf_node& source,
+		const std::vector<std::vector<wgfx::MeshHandle>>& meshes,
+		const std::vector<wgfx::MaterialHandle>& materials)
+	{
+		Node node;
+
+		cgltf_float transform[16]{};
+		cgltf_node_transform_local(&source, transform);
+		std::memcpy(&node.local, transform, sizeof(transform));
+
+		if (source.mesh != nullptr)
+		{
+			const cgltf_size meshIndex{
+				cgltf_mesh_index(&data, source.mesh) };
+			const cgltf_mesh& mesh{ *source.mesh };
+
+			for (cgltf_size i{ 0 };
+				i < mesh.primitives_count; ++i)
+			{
+				const wgfx::MeshHandle handle{
+					meshes[meshIndex][i] };
+				if (!handle)
+					continue;
+
+				Node primitive;
+				primitive.mesh = handle;
+
+				const cgltf_material* material{
+					mesh.primitives[i].material };
+				if (material != nullptr)
+				{
+					const cgltf_size materialIndex{
+						cgltf_material_index(
+							&data, material) };
+					primitive.material =
+						materials[materialIndex];
+				}
+
+				node.children.push_back(primitive);
+			}
+		}
+
+		for (cgltf_size i{ 0 };
+			i < source.children_count; ++i)
+		{
+			node.children.push_back(build_node(data,
+				*source.children[i], meshes, materials));
+		}
+
+		return node;
+	}
+} // namespace
+
+Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
+{
+	const std::string filePath{ path };
+	const cgltf_options options{};
+
+	CgltfOwner owner;
+	if (cgltf_parse_file(&options, filePath.c_str(), &owner.data) !=
+		cgltf_result_success)
+	{
+		throw std::runtime_error(
+			"failed to parse glTF: " + filePath);
+	}
+
+	if (cgltf_load_buffers(&options, owner.data,
+		filePath.c_str()) != cgltf_result_success)
+	{
+		throw std::runtime_error(
+			"failed to load glTF buffers: " + filePath);
+	}
+
+	if (cgltf_validate(owner.data) != cgltf_result_success)
+		throw std::runtime_error("invalid glTF: " + filePath);
+
+	const cgltf_data& data{ *owner.data };
+	const std::string directory{ directory_of(filePath) };
+
+	// The renderer only samples base color textures. Skip normal, ORM,
+	// emissive and occlusion maps so an unsupported encoding in a map we
+	// cannot use cannot abort the scene.
+	std::unordered_set<const cgltf_image*> base_color_images;
+	for (cgltf_size i{ 0 }; i < data.materials_count; ++i)
+	{
+		const cgltf_material& material{ data.materials[i] };
+		if (!material.has_pbr_metallic_roughness)
+			continue;
+
+		const cgltf_texture_view& view{
+			material.pbr_metallic_roughness.base_color_texture };
+		if (view.texture != nullptr && view.texture->image != nullptr)
+			base_color_images.insert(view.texture->image);
+	}
+
+	std::unordered_map<const cgltf_image*,
+		wgfx::TextureHandle> textures;
+	for (cgltf_size i{ 0 }; i < data.images_count; ++i)
+	{
+		const cgltf_image& image{ data.images[i] };
+		if (base_color_images.find(&image) == base_color_images.end())
+			continue;
+
+		try
+		{
+			textures.emplace(&image,
+				create_texture(renderer, image, directory));
+		}
+		catch (const std::exception& ex)
+		{
+			WCORE_WARN("skipping texture '{}': {}",
+				image_label(image), ex.what());
+		}
+	}
+
+	const std::vector<wgfx::MaterialHandle> materials{
+		create_materials(renderer, data, textures) };
+	const std::vector<std::vector<wgfx::MeshHandle>> meshes{
+		create_meshes(renderer, data) };
+
+	Node root;
+	const cgltf_scene* scene{ data.scene != nullptr
+		? data.scene
+		: (data.scenes_count > 0 ? &data.scenes[0] : nullptr) };
+
+	if (scene != nullptr)
+	{
+		for (cgltf_size i{ 0 }; i < scene->nodes_count; ++i)
+		{
+			root.children.push_back(build_node(data,
+				*scene->nodes[i], meshes, materials));
+		}
+	}
+	else
+	{
+		for (cgltf_size i{ 0 }; i < data.nodes_count; ++i)
+		{
+			if (data.nodes[i].parent == nullptr)
+			{
+				root.children.push_back(build_node(data,
+					data.nodes[i], meshes, materials));
+			}
+		}
+	}
+
+	WCORE_INFO(
+		"loaded glTF '{}' ({} meshes, {} materials, {} images)",
+		filePath, data.meshes_count, data.materials_count,
+		data.images_count);
+
+	return root;
+}

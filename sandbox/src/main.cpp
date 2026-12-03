@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -18,6 +17,7 @@
 
 #include "window.hpp"
 #include "scene.hpp"
+#include "gltf_loader.hpp"
 
 namespace
 {
@@ -28,104 +28,6 @@ namespace
 		bool mouseLocked{ true };
 		bool resetMouse{ false };
 	};
-
-	void append_face(
-		std::vector<wgfx::Vertex>& vertices,
-		std::vector<u32>& indices,
-		const glm::vec3& a, const glm::vec3& b,
-		const glm::vec3& c, const glm::vec3& d,
-		const glm::vec3& normal)
-	{
-		const u32 base{ static_cast<u32>(vertices.size()) };
-		constexpr float UvInset{ 0.5f / 64.0f };
-
-		vertices.push_back({ a, normal, { UvInset, UvInset } });
-		vertices.push_back({ b, normal,
-			{ 1.0f - UvInset, UvInset } });
-		vertices.push_back({ c, normal,
-			{ 1.0f - UvInset, 1.0f - UvInset } });
-		vertices.push_back({ d, normal,
-			{ UvInset, 1.0f - UvInset } });
-
-		indices.insert(indices.end(), {
-			base, base + 1, base + 2,
-			base, base + 2, base + 3 });
-	}
-
-	std::vector<u8> make_checker(unsigned size, unsigned cells)
-	{
-		std::vector<u8> pixels(
-			static_cast<std::size_t>(size) * size * 4u);
-
-		for (unsigned y{ 0 }; y < size; ++y)
-		{
-			for (unsigned x{ 0 }; x < size; ++x)
-			{
-				const bool light{
-					((x * cells / size) + (y * cells / size)) % 2 == 0 };
-				const u8 value{ static_cast<u8>(light ? 210 : 70) };
-				const std::size_t i{
-					(static_cast<std::size_t>(y) * size + x) * 4u };
-
-				pixels[i + 0] = value;
-				pixels[i + 1] = value;
-				pixels[i + 2] = value;
-				pixels[i + 3] = 255;
-			}
-		}
-
-		return pixels;
-	}
-
-	u8 to_byte(float value)
-	{
-		return static_cast<u8>(
-			std::clamp(value, 0.0f, 255.0f));
-	}
-
-	std::vector<u8> make_gradient(unsigned size)
-	{
-		std::vector<u8> pixels(
-			static_cast<std::size_t>(size) * size * 4u);
-
-		for (unsigned y{ 0 }; y < size; ++y)
-		{
-			for (unsigned x{ 0 }; x < size; ++x)
-			{
-				const float u{
-					static_cast<float>(x) /
-					static_cast<float>(size - 1) };
-				const float v{
-					static_cast<float>(y) /
-					static_cast<float>(size - 1) };
-				const std::size_t i{
-					(static_cast<std::size_t>(y) * size + x) * 4u };
-
-				pixels[i + 0] = to_byte(
-					(1.0f - u) * 240.0f + u * 40.0f);
-				pixels[i + 1] = to_byte(
-					80.0f + v * 140.0f);
-				pixels[i + 2] = to_byte(
-					u * 220.0f + 20.0f);
-				pixels[i + 3] = 255;
-			}
-		}
-
-		return pixels;
-	}
-
-	wgfx::MaterialHandle make_material(
-		wgfx::Renderer& renderer, glm::vec4 color,
-		float metallic, float roughness,
-		wgfx::TextureHandle texture = {})
-	{
-		wgfx::MaterialDesc desc;
-		desc.baseColor = color;
-		desc.metallic = metallic;
-		desc.roughness = roughness;
-		desc.baseColorTexture = texture;
-		return renderer.create_material(desc);
-	}
 } // namespace
 
 static void on_glfw_error(int code, const char* description)
@@ -242,111 +144,23 @@ int main()
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
 	// Scene //
-	const std::vector<u8> checkerPixels{ make_checker(1024, 8) };
-	const std::vector<u8> gradientPixels{ make_gradient(64) };
+	constexpr const char* ScenePath{
+		"C:/Users/pc/Dev/glTF-Sample-Models/2.0/"
+		"DragonAttenuation/glTF/DragonAttenuation.gltf" };
 
-	const wgfx::TextureHandle checkerTexture{
-		renderer->create_texture(
-			{ 1024, 1024, checkerPixels }) };
-	const wgfx::TextureHandle gradientTexture{
-		renderer->create_texture(
-			{ 64, 64, gradientPixels }) };
-
-	const wgfx::MaterialHandle groundMaterial{ make_material(
-		*renderer, { 0.85f, 0.87f, 0.92f, 1.0f },
-		0.0f, 0.95f, checkerTexture) };
-	const wgfx::MaterialHandle redMaterial{ make_material(
-		*renderer, { 0.85f, 0.18f, 0.18f, 1.0f },
-		0.1f, 0.35f, checkerTexture) };
-	const wgfx::MaterialHandle greenMaterial{ make_material(
-		*renderer, { 0.2f, 0.75f, 0.3f, 1.0f },
-		0.1f, 0.45f, checkerTexture) };
-	const wgfx::MaterialHandle blueMaterial{ make_material(
-		*renderer, { 0.2f, 0.4f, 0.9f, 1.0f },
-		0.2f, 0.3f, checkerTexture) };
-	const wgfx::MaterialHandle goldMaterial{ make_material(
-		*renderer, { 0.95f, 0.72f, 0.2f, 1.0f },
-		0.9f, 0.25f) };
-	const wgfx::MaterialHandle gradientMaterial{ make_material(
-		*renderer, { 1.0f, 1.0f, 1.0f, 1.0f },
-		0.0f, 0.6f, gradientTexture) };
-
-	std::vector<wgfx::Vertex> cubeVertices;
-	std::vector<u32> cubeIndices;
-	cubeVertices.reserve(24);
-	cubeIndices.reserve(36);
-
-	append_face(cubeVertices, cubeIndices,
-		{ -0.5f, -0.5f,  0.5f }, {  0.5f, -0.5f,  0.5f },
-		{  0.5f,  0.5f,  0.5f }, { -0.5f,  0.5f,  0.5f },
-		{  0.0f,  0.0f,  1.0f });
-	append_face(cubeVertices, cubeIndices,
-		{  0.5f, -0.5f, -0.5f }, { -0.5f, -0.5f, -0.5f },
-		{ -0.5f,  0.5f, -0.5f }, {  0.5f,  0.5f, -0.5f },
-		{  0.0f,  0.0f, -1.0f });
-	append_face(cubeVertices, cubeIndices,
-		{  0.5f, -0.5f,  0.5f }, {  0.5f, -0.5f, -0.5f },
-		{  0.5f,  0.5f, -0.5f }, {  0.5f,  0.5f,  0.5f },
-		{  1.0f,  0.0f,  0.0f });
-	append_face(cubeVertices, cubeIndices,
-		{ -0.5f, -0.5f, -0.5f }, { -0.5f, -0.5f,  0.5f },
-		{ -0.5f,  0.5f,  0.5f }, { -0.5f,  0.5f, -0.5f },
-		{ -1.0f,  0.0f,  0.0f });
-	append_face(cubeVertices, cubeIndices,
-		{  0.5f,  0.5f, -0.5f }, { -0.5f,  0.5f, -0.5f },
-		{ -0.5f,  0.5f,  0.5f }, {  0.5f,  0.5f,  0.5f },
-		{  0.0f,  1.0f,  0.0f });
-	append_face(cubeVertices, cubeIndices,
-		{ -0.5f, -0.5f, -0.5f }, {  0.5f, -0.5f, -0.5f },
-		{  0.5f, -0.5f,  0.5f }, { -0.5f, -0.5f,  0.5f },
-		{  0.0f, -1.0f,  0.0f });
-
-	const float half{ 12.0f };
-	const std::vector<wgfx::Vertex> planeVertices{
-		{ { -half, 0.0f, -half }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f } },
-		{ {  half, 0.0f, -half }, { 0.0f, 1.0f, 0.0f }, { 12.0f, 0.0f } },
-		{ {  half, 0.0f,  half }, { 0.0f, 1.0f, 0.0f }, { 12.0f, 12.0f } },
-		{ { -half, 0.0f,  half }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 12.0f } }
-	};
-	const std::vector<u32> planeIndices{ 0, 1, 2, 0, 2, 3 };
-
-	const wgfx::MeshHandle cubeMesh{
-		renderer->create_mesh({ cubeVertices, cubeIndices }) };
-	const wgfx::MeshHandle planeMesh{
-		renderer->create_mesh({ planeVertices, planeIndices }) };
-
-	Scene scene;
-	scene.root.children.push_back(Node{
-		glm::translate(glm::mat4{ 1.0f },
-			glm::vec3{ 0.0f, -0.5f, 0.0f }),
-		{},
-		planeMesh,
-		groundMaterial });
-
-	struct CubePlacement
+	Node root;
+	try
 	{
-		glm::vec3 position;
-		float angle;
-		wgfx::MaterialHandle material;
-	};
-
-	const CubePlacement placements[]{
-		{ { -3.0f, 0.0f, -2.0f }, 0.2f, redMaterial },
-		{ {  0.0f, 0.0f, -3.5f }, 0.8f, greenMaterial },
-		{ {  3.0f, 0.0f, -2.0f }, 1.4f, blueMaterial },
-		{ { -1.6f, 0.0f,  1.0f }, 2.0f, goldMaterial },
-		{ {  1.6f, 0.0f,  1.0f }, 2.6f, gradientMaterial }
-	};
-
-	for (const CubePlacement& placement : placements)
+		root = load_gltf(*renderer, ScenePath);
+	}
+	catch (const std::exception& ex)
 	{
-		glm::mat4 model{ glm::translate(
-			glm::mat4{ 1.0f }, placement.position) };
-		model = glm::rotate(model, placement.angle,
-			glm::vec3{ 0.0f, 1.0f, 0.0f });
-
-		scene.root.children.push_back(Node{
-			model, {}, cubeMesh, placement.material });
+		WCORE_CRITICAL("failed to load scene: {}", ex.what());
+		glfwSetWindowUserPointer(window, nullptr);
+		renderer.reset();
+		glfwDestroyWindow(window);
+		glfwTerminate();
+		return 1;
 	}
 
 	std::vector<wgfx::RenderItem> items;
@@ -456,7 +270,7 @@ int main()
 			glm::radians(state.fov), aspect, 0.1f, 100.0f);
 
 		items.clear();
-		collect_render_items(scene.root, glm::mat4{ 1.0f }, items);
+		collect_render_items(root, glm::mat4{ 1.0f }, items);
 		frame.items = items;
 
 		renderer->render(frame);
