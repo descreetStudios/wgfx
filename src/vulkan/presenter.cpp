@@ -14,6 +14,27 @@
 
 namespace wgfx::vulkan
 {
+	namespace
+	{
+		ObjectUniforms pack_object_uniforms(
+			const ObjectUniforms& object,
+			const MaterialDesc* material)
+		{
+			ObjectUniforms packed{ object };
+
+			if (material != nullptr)
+			{
+				packed.baseColor = material->baseColor;
+				packed.materialParams = glm::vec4{
+					material->metallic,
+					material->roughness,
+					0.0f, 0.0f };
+			}
+
+			return packed;
+		}
+	} // namespace
+
 	Presenter::Presenter(const Context& context)
 	{
 		create(context);
@@ -478,9 +499,12 @@ namespace wgfx::vulkan
 				static_cast<VkDeviceSize>(drawIndex) *
 				mObjectUniformStride };
 
+			const ObjectUniforms object{
+				pack_object_uniforms(draw.object, draw.material) };
+
 			std::memcpy(
 				static_cast<std::byte*>(mObjectMapped[frame]) + offset,
-				&draw.object, sizeof(ObjectUniforms));
+				&object, sizeof(ObjectUniforms));
 
 			++drawIndex;
 		}

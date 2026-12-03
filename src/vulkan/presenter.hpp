@@ -44,6 +44,8 @@ namespace wgfx::vulkan
 		VkBuffer indexBuffer{ VK_NULL_HANDLE };
 		unsigned indexCount{ 0 };
 		ObjectUniforms object{};
+
+		const MaterialDesc* material{ nullptr };
 		VkDescriptorSet materialSet{ VK_NULL_HANDLE };
 	};
 

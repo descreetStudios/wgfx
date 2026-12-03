@@ -37,12 +37,22 @@ namespace wgfx
 
 	struct MaterialData
 	{
-		glm::vec4 baseColor{ 1.0f };
-		float metallic{ 0.0f };
-		float roughness{ 1.0f };
-		TextureHandle texture{};
+		MaterialDesc desc{};
 		VkDescriptorSet descriptorSet{ VK_NULL_HANDLE };
 	};
+
+	static bool material_references_texture(
+		const MaterialDesc& desc, TextureHandle texture) noexcept
+	{
+		return desc.baseColorTexture.id == texture.id;
+	}
+
+	static void clear_material_texture(
+		MaterialDesc& desc, TextureHandle texture) noexcept
+	{
+		if (desc.baseColorTexture.id == texture.id)
+			desc.baseColorTexture = {};
+	}
 
 	struct Renderer::Impl
 	{
@@ -179,7 +189,8 @@ namespace wgfx
 
 		VkImageView view{ mImpl->presenter.default_texture_view() };
 		VkSampler sampler{ mImpl->presenter.default_texture_sampler() };
-		TextureHandle texture{};
+
+		MaterialDesc resolved{ material };
 
 		if (material.baseColorTexture)
 		{
@@ -189,15 +200,12 @@ namespace wgfx
 			{
 				view = found->second.view();
 				sampler = found->second.sampler();
-				texture = material.baseColorTexture;
 			}
+			else resolved.baseColorTexture = {};
 		}
 
 		MaterialData data;
-		data.baseColor = material.baseColor;
-		data.metallic = material.metallic;
-		data.roughness = material.roughness;
-		data.texture = texture;
+		data.desc = resolved;
 		data.descriptorSet = mImpl->presenter.create_material_set(
 			view, sampler);
 
@@ -248,16 +256,19 @@ namespace wgfx
 		for (auto& entry : mImpl->materials)
 		{
 			MaterialData& material{ entry.second };
-			if (material.texture.id != texture.id)
+			if (!material_references_texture(
+				material.desc, texture))
+			{
 				continue;
+			}
 
 			mImpl->presenter.destroy_material_set(
 				material.descriptorSet);
+			clear_material_texture(material.desc, texture);
 			material.descriptorSet =
 				mImpl->presenter.create_material_set(
 					mImpl->presenter.default_texture_view(),
 					mImpl->presenter.default_texture_sampler());
-			material.texture = {};
 		}
 
 		mImpl->textures.erase(found);
@@ -342,12 +353,7 @@ namespace wgfx
 			{
 				draw.materialSet =
 					material->second.descriptorSet;
-				draw.object.baseColor =
-					material->second.baseColor;
-				draw.object.materialParams = glm::vec4{
-					material->second.metallic,
-					material->second.roughness,
-					0.0f, 0.0f };
+				draw.material = &material->second.desc;
 			}
 			else
 			{

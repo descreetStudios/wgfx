@@ -44,11 +44,11 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ### 2. Consolidate material data flow
 
-- [ ] Make `wgfx::MaterialDesc` (`include/wgfx/frame.hpp`) the single source of material parameters.
-- [ ] Store a `MaterialDesc` (or equivalent) inside `MaterialData` in `src/renderer.cpp`, alongside GPU handles.
-- [ ] Make `DrawItem` reference a material record/index instead of copying `baseColor`, `metallic`, and `roughness`.
-- [ ] Upload material parameters from one place in `Presenter::update_uniforms`.
-- [ ] Goal: adding normal/ORM/emissive fields should touch one struct, not four copies.
+- [x] Make `wgfx::MaterialDesc` (`include/wgfx/frame.hpp`) the single source of material parameters.
+- [x] Store a `MaterialDesc` (or equivalent) inside `MaterialData` in `src/renderer.cpp`, alongside GPU handles.
+- [x] Make `DrawItem` reference a material record/index instead of copying `baseColor`, `metallic`, and `roughness`.
+- [x] Upload material parameters from one place in `Presenter::update_uniforms`.
+- [x] Goal: adding normal/ORM/emissive fields should touch one struct, not four copies.
 
 ### 3. Texture format abstraction
 
@@ -358,7 +358,7 @@ Do this after Phase 4 so the PBR shader, frame flow, and render-target abstracti
 
 ## Ordering summary
 
-1. Phase 1 items 1–3 and 5 (uniform split, material flow, texture formats, normal matrix). **Done: 1 and 5.**
+1. Phase 1 items 1–3 and 5 (uniform split, material flow, texture formats, normal matrix). **Done: 1, 2, and 5.**
 2. Phase 2 (PBR core).
 3. Phase 1 item 4 and 6 plus Phase 3 (material maps).
 4. Phase 4 (full IBL).
