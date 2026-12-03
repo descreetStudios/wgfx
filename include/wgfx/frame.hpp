@@ -58,6 +58,8 @@ namespace wgfx
 		TextureHandle baseColorTexture{};
 	};
 
+	inline constexpr unsigned MaxDirectionalLights{ 4 };
+
 	struct CameraData
 	{
 		glm::mat4 view{ 1.0f };

@@ -23,6 +23,7 @@ namespace wgfx::vulkan
 
 		void create(VkDevice device, VkFormat colorFormat,
 			VkFormat depthFormat, VkDescriptorSetLayout frameLayout,
+			VkDescriptorSetLayout objectLayout,
 			VkDescriptorSetLayout materialLayout);
 		void destroy() noexcept;
 

@@ -1,5 +1,7 @@
 #include <wgfx/renderer.hpp>
 
+#include <algorithm>
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <exception>
@@ -296,18 +298,43 @@ namespace wgfx
 
 		const glm::mat4 viewProjection{ projection * frame.camera.view };
 
+		vulkan::FrameUniforms frameUniforms;
+		frameUniforms.viewProjection = viewProjection;
+		frameUniforms.cameraPosition =
+			glm::vec4{ frame.camera.position, 1.0f };
+
+		const std::size_t lightCount{ std::min<std::size_t>(
+			frame.lights.size(), MaxDirectionalLights) };
+		frameUniforms.lightCount.x =
+			static_cast<unsigned>(lightCount);
+
+		for (std::size_t i{ 0 }; i < lightCount; ++i)
+		{
+			const DirectionalLight& light{ frame.lights[i] };
+			const glm::vec3 direction{
+				glm::length(light.direction) > 0.0f
+					? glm::normalize(-light.direction)
+					: glm::vec3{ 0.0f, 1.0f, 0.0f } };
+
+			frameUniforms.lightDirection[i] =
+				glm::vec4{ direction, light.intensity };
+			frameUniforms.lightColor[i] =
+				glm::vec4{ light.color, 0.0f };
+		}
+
 		for (const RenderItem& item : frame.items)
 		{
 			const auto mesh = mImpl->meshes.find(item.mesh.id);
 			if (mesh == mImpl->meshes.end())
 				continue;
 
-			vulkan::DrawItem draw{
-				mesh->second.vertex_buffer(),
-				mesh->second.index_buffer(),
-				mesh->second.index_count(),
-				viewProjection * item.model,
-				item.model };
+			vulkan::DrawItem draw{};
+			draw.vertexBuffer = mesh->second.vertex_buffer();
+			draw.indexBuffer = mesh->second.index_buffer();
+			draw.indexCount = mesh->second.index_count();
+			draw.object.model = item.model;
+			draw.object.normalMatrix =
+				glm::transpose(glm::inverse(item.model));
 
 			const auto material =
 				mImpl->materials.find(item.material.id);
@@ -315,9 +342,12 @@ namespace wgfx
 			{
 				draw.materialSet =
 					material->second.descriptorSet;
-				draw.baseColor = material->second.baseColor;
-				draw.metallic = material->second.metallic;
-				draw.roughness = material->second.roughness;
+				draw.object.baseColor =
+					material->second.baseColor;
+				draw.object.materialParams = glm::vec4{
+					material->second.metallic,
+					material->second.roughness,
+					0.0f, 0.0f };
 			}
 			else
 			{
@@ -329,6 +359,7 @@ namespace wgfx
 		}
 
 		mImpl->presenter.render(
-			mImpl->context, mImpl->clearColor, draws);
+			mImpl->context, frameUniforms,
+			mImpl->clearColor, draws);
 	}
 } // namespace wgfx

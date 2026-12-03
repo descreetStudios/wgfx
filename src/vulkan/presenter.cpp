@@ -14,17 +14,6 @@
 
 namespace wgfx::vulkan
 {
-	namespace
-	{
-		struct Uniforms
-		{
-			glm::mat4 mvp{ 1.0f };
-			glm::mat4 model{ 1.0f };
-			glm::vec4 baseColor{ 1.0f };
-			glm::vec4 materialParams{ 0.0f, 1.0f, 0.0f, 0.0f };
-		};
-	} // namespace
-
 	Presenter::Presenter(const Context& context)
 	{
 		create(context);
@@ -70,9 +59,11 @@ namespace wgfx::vulkan
 		create_command_buffers();
 		create_uniform_buffers(context);
 		create_frame_descriptor_resources();
+		create_object_descriptor_resources();
 		create_depth_buffers(context, swapchain);
 		mPipeline.create(mDevice, swapchain.format(),
-			mDepthFormat, mFrameSetLayout, mMaterialSetLayout);
+			mDepthFormat, mFrameSetLayout, mObjectSetLayout,
+			mMaterialSetLayout);
 		create_render_finished_semaphores(swapchain.image_count());
 	}
 
@@ -81,7 +72,7 @@ namespace wgfx::vulkan
 		VkDescriptorSetLayoutBinding frameBinding{};
 		frameBinding.binding = 0;
 		frameBinding.descriptorType =
-			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 		frameBinding.descriptorCount = 1;
 		frameBinding.stageFlags =
 			VK_SHADER_STAGE_VERTEX_BIT |
@@ -96,6 +87,25 @@ namespace wgfx::vulkan
 			mDevice, &frameInfo, nullptr, &mFrameSetLayout) };
 		if (result != VK_SUCCESS)
 			fail(result, "vkCreateDescriptorSetLayout (frame)");
+
+		VkDescriptorSetLayoutBinding objectBinding{};
+		objectBinding.binding = 0;
+		objectBinding.descriptorType =
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+		objectBinding.descriptorCount = 1;
+		objectBinding.stageFlags =
+			VK_SHADER_STAGE_VERTEX_BIT |
+			VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutCreateInfo objectInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+		objectInfo.bindingCount = 1;
+		objectInfo.pBindings = &objectBinding;
+
+		result = vkCreateDescriptorSetLayout(
+			mDevice, &objectInfo, nullptr, &mObjectSetLayout);
+		if (result != VK_SUCCESS)
+			fail(result, "vkCreateDescriptorSetLayout (object)");
 
 		VkDescriptorSetLayoutBinding materialBinding{};
 		materialBinding.binding = 0;
@@ -273,27 +283,35 @@ namespace wgfx::vulkan
 			context.physical_device().properties()
 				.limits.minUniformBufferOffsetAlignment) };
 		const VkDeviceSize elementSize{
-			static_cast<VkDeviceSize>(sizeof(Uniforms)) };
+			static_cast<VkDeviceSize>(sizeof(ObjectUniforms)) };
 
-		mUniformStride =
+		mObjectUniformStride =
 			((elementSize + alignment - 1) / alignment) * alignment;
 
 		for (unsigned i{ 0 }; i < FramesInFlight; ++i)
 		{
-			mUniformBuffers[i].create(context.allocator(),
-				mUniformStride * MaxDraws,
+			mFrameUniformBuffers[i].create(context.allocator(),
+				static_cast<VkDeviceSize>(sizeof(FrameUniforms)),
 				VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
 				VMA_MEMORY_USAGE_AUTO,
 				VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
 
-			mUniformMapped[i] = mUniformBuffers[i].map();
+			mFrameMapped[i] = mFrameUniformBuffers[i].map();
+
+			mObjectUniformBuffers[i].create(context.allocator(),
+				mObjectUniformStride * MaxDraws,
+				VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+				VMA_MEMORY_USAGE_AUTO,
+				VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+
+			mObjectMapped[i] = mObjectUniformBuffers[i].map();
 		}
 	}
 
 	void Presenter::create_frame_descriptor_resources()
 	{
 		VkDescriptorPoolSize poolSize{
-			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
 			FramesInFlight };
 
 		VkDescriptorPoolCreateInfo poolInfo{
@@ -324,12 +342,63 @@ namespace wgfx::vulkan
 		for (unsigned i{ 0 }; i < FramesInFlight; ++i)
 		{
 			VkDescriptorBufferInfo bufferInfo{
-				mUniformBuffers[i].handle(), 0,
-				static_cast<VkDeviceSize>(sizeof(Uniforms)) };
+				mFrameUniformBuffers[i].handle(), 0,
+				static_cast<VkDeviceSize>(sizeof(FrameUniforms)) };
 
 			VkWriteDescriptorSet write{
 				VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
 			write.dstSet = mFrameSets[i];
+			write.dstBinding = 0;
+			write.descriptorCount = 1;
+			write.descriptorType =
+				VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+			write.pBufferInfo = &bufferInfo;
+
+			vkUpdateDescriptorSets(
+				mDevice, 1, &write, 0, nullptr);
+		}
+	}
+
+	void Presenter::create_object_descriptor_resources()
+	{
+		VkDescriptorPoolSize poolSize{
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+			FramesInFlight };
+
+		VkDescriptorPoolCreateInfo poolInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+		poolInfo.maxSets = FramesInFlight;
+		poolInfo.poolSizeCount = 1;
+		poolInfo.pPoolSizes = &poolSize;
+
+		VkResult result{ vkCreateDescriptorPool(
+			mDevice, &poolInfo, nullptr, &mObjectPool) };
+		if (result != VK_SUCCESS)
+			fail(result, "vkCreateDescriptorPool (object)");
+
+		std::array<VkDescriptorSetLayout, FramesInFlight> layouts{};
+		layouts.fill(mObjectSetLayout);
+
+		VkDescriptorSetAllocateInfo allocInfo{
+			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+		allocInfo.descriptorPool = mObjectPool;
+		allocInfo.descriptorSetCount = FramesInFlight;
+		allocInfo.pSetLayouts = layouts.data();
+
+		result = vkAllocateDescriptorSets(
+			mDevice, &allocInfo, mObjectSets.data());
+		if (result != VK_SUCCESS)
+			fail(result, "vkAllocateDescriptorSets (object)");
+
+		for (unsigned i{ 0 }; i < FramesInFlight; ++i)
+		{
+			VkDescriptorBufferInfo bufferInfo{
+				mObjectUniformBuffers[i].handle(), 0,
+				static_cast<VkDeviceSize>(sizeof(ObjectUniforms)) };
+
+			VkWriteDescriptorSet write{
+				VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+			write.dstSet = mObjectSets[i];
 			write.dstBinding = 0;
 			write.descriptorCount = 1;
 			write.descriptorType =
@@ -373,13 +442,23 @@ namespace wgfx::vulkan
 	}
 
 	bool Presenter::update_uniforms(unsigned frame,
+		const FrameUniforms& frameUniforms,
 		std::span<const DrawItem> draws) noexcept
 	{
-		if (draws.empty())
-			return true;
-
-		if (mUniformMapped[frame] == nullptr)
+		if (mFrameMapped[frame] == nullptr ||
+			mObjectMapped[frame] == nullptr)
+		{
 			return false;
+		}
+
+		std::memcpy(mFrameMapped[frame], &frameUniforms,
+			sizeof(FrameUniforms));
+
+		if (!mFrameUniformBuffers[frame].flush(0,
+			static_cast<VkDeviceSize>(sizeof(FrameUniforms))))
+		{
+			return false;
+		}
 
 		unsigned drawIndex{ 0 };
 
@@ -396,16 +475,12 @@ namespace wgfx::vulkan
 				break;
 
 			const VkDeviceSize offset{
-				static_cast<VkDeviceSize>(drawIndex) * mUniformStride };
-			const Uniforms uniform{
-				draw.mvp,
-				draw.model,
-				draw.baseColor,
-				glm::vec4{ draw.metallic, draw.roughness,
-					0.0f, 0.0f } };
+				static_cast<VkDeviceSize>(drawIndex) *
+				mObjectUniformStride };
 
-			std::memcpy(static_cast<std::byte*>(mUniformMapped[frame]) +
-				offset, &uniform, sizeof(Uniforms));
+			std::memcpy(
+				static_cast<std::byte*>(mObjectMapped[frame]) + offset,
+				&draw.object, sizeof(ObjectUniforms));
 
 			++drawIndex;
 		}
@@ -413,8 +488,9 @@ namespace wgfx::vulkan
 		if (drawIndex == 0)
 			return true;
 
-		return mUniformBuffers[frame].flush(0,
-			static_cast<VkDeviceSize>(drawIndex) * mUniformStride);
+		return mObjectUniformBuffers[frame].flush(0,
+			static_cast<VkDeviceSize>(drawIndex) *
+				mObjectUniformStride);
 	}
 
 	void Presenter::record(unsigned frame, const Swapchain& swapchain,
@@ -518,6 +594,11 @@ namespace wgfx::vulkan
 		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 			mPipeline.handle());
 
+		vkCmdBindDescriptorSets(cmd,
+			VK_PIPELINE_BIND_POINT_GRAPHICS,
+			mPipeline.layout(), 0, 1,
+			&mFrameSets[frame], 0, nullptr);
+
 		const VkDeviceSize vertexOffset{ 0 };
 		unsigned drawIndex{ 0 };
 
@@ -534,12 +615,13 @@ namespace wgfx::vulkan
 				break;
 
 			const VkDeviceSize offset{
-				static_cast<VkDeviceSize>(drawIndex) * mUniformStride };
+				static_cast<VkDeviceSize>(drawIndex) *
+				mObjectUniformStride };
 			const u32 dynamicOffset{ static_cast<u32>(offset) };
 			vkCmdBindDescriptorSets(cmd,
 				VK_PIPELINE_BIND_POINT_GRAPHICS,
-				mPipeline.layout(), 0, 1,
-				&mFrameSets[frame], 1, &dynamicOffset);
+				mPipeline.layout(), 1, 1,
+				&mObjectSets[frame], 1, &dynamicOffset);
 
 			if (draw.materialSet != VK_NULL_HANDLE ||
 				mDefaultMaterialSet != VK_NULL_HANDLE)
@@ -551,7 +633,7 @@ namespace wgfx::vulkan
 
 				vkCmdBindDescriptorSets(cmd,
 					VK_PIPELINE_BIND_POINT_GRAPHICS,
-					mPipeline.layout(), 1, 1,
+					mPipeline.layout(), 2, 1,
 					&materialSet, 0, nullptr);
 			}
 
@@ -587,6 +669,7 @@ namespace wgfx::vulkan
 	}
 
 	void Presenter::render(const Context& context,
+		const FrameUniforms& frameUniforms,
 		glm::vec4 clearColor,
 		std::span<const DrawItem> draws) noexcept
 	{
@@ -610,7 +693,7 @@ namespace wgfx::vulkan
 			return;
 		}
 
-		if (!update_uniforms(frame, draws))
+		if (!update_uniforms(frame, frameUniforms, draws))
 		{
 			WCORE_ERROR("failed to upload frame uniforms");
 			return;
@@ -735,10 +818,14 @@ namespace wgfx::vulkan
 			depth.destroy();
 		mDepthFormat = VK_FORMAT_UNDEFINED;
 
-		for (Buffer& buffer : mUniformBuffers)
+		for (Buffer& buffer : mFrameUniformBuffers)
 			buffer.destroy();
-		mUniformMapped.fill(nullptr);
-		mUniformStride = 0;
+		mFrameMapped.fill(nullptr);
+
+		for (Buffer& buffer : mObjectUniformBuffers)
+			buffer.destroy();
+		mObjectMapped.fill(nullptr);
+		mObjectUniformStride = 0;
 
 		if (mFramePool != VK_NULL_HANDLE)
 		{
@@ -746,6 +833,13 @@ namespace wgfx::vulkan
 			mFramePool = VK_NULL_HANDLE;
 		}
 		mFrameSets.fill(VK_NULL_HANDLE);
+
+		if (mObjectPool != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorPool(mDevice, mObjectPool, nullptr);
+			mObjectPool = VK_NULL_HANDLE;
+		}
+		mObjectSets.fill(VK_NULL_HANDLE);
 	}
 
 	void Presenter::destroy() noexcept
@@ -771,6 +865,13 @@ namespace wgfx::vulkan
 			vkDestroyDescriptorSetLayout(
 				mDevice, mMaterialSetLayout, nullptr);
 			mMaterialSetLayout = VK_NULL_HANDLE;
+		}
+
+		if (mObjectSetLayout != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorSetLayout(
+				mDevice, mObjectSetLayout, nullptr);
+			mObjectSetLayout = VK_NULL_HANDLE;
 		}
 
 		if (mFrameSetLayout != VK_NULL_HANDLE)

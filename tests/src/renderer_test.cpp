@@ -214,6 +214,11 @@ TEST_CASE("renderer accepts opaque handles and a render frame",
 
 	REQUIRE_NOTHROW(renderer->render(frame));
 
+	std::vector<wgfx::DirectionalLight> manyLights(
+		wgfx::MaxDirectionalLights + 3);
+	frame.lights = manyLights;
+	REQUIRE_NOTHROW(renderer->render(frame));
+
 	renderer->destroy_material(material);
 	renderer->destroy_mesh(mesh);
 }

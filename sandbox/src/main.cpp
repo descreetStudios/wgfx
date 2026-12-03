@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -177,6 +178,10 @@ int main()
 
 	wgfx::RenderFrame frame;
 
+	const std::array<wgfx::DirectionalLight, 1> lights{ {
+		{ glm::vec3{ -0.3f, -0.5f, -1.0f },
+			glm::vec3{ 1.0f }, 1.0f } } };
+
 	while (glfwWindowShouldClose(window) == GLFW_FALSE)
 	{
 		glfwPollEvents();
@@ -272,6 +277,7 @@ int main()
 		items.clear();
 		collect_render_items(root, glm::mat4{ 1.0f }, items);
 		frame.items = items;
+		frame.lights = lights;
 
 		renderer->render(frame);
 

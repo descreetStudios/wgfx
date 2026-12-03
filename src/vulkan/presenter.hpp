@@ -6,6 +6,8 @@
 
 #include <glm/glm.hpp>
 
+#include <wgfx/frame.hpp>
+
 #include "buffer.hpp"
 #include "depth.hpp"
 #include "pipeline.hpp"
@@ -16,16 +18,32 @@ namespace wgfx::vulkan
 	class Context;
 	class Swapchain;
 
+	struct FrameUniforms
+	{
+		glm::mat4 viewProjection{ 1.0f };
+		glm::vec4 cameraPosition{ 0.0f };
+		glm::vec4 lightDirection[MaxDirectionalLights]{};
+		glm::vec4 lightColor[MaxDirectionalLights]{};
+		glm::uvec4 lightCount{ 0u };
+	};
+
+	struct ObjectUniforms
+	{
+		glm::mat4 model{ 1.0f };
+		glm::mat4 normalMatrix{ 1.0f };
+		glm::vec4 baseColor{ 1.0f };
+		glm::vec4 materialParams{ 0.0f, 1.0f, 0.0f, 0.0f };
+	};
+
+	static_assert(sizeof(FrameUniforms) % 16 == 0);
+	static_assert(sizeof(ObjectUniforms) % 16 == 0);
+
 	struct DrawItem
 	{
 		VkBuffer vertexBuffer{ VK_NULL_HANDLE };
 		VkBuffer indexBuffer{ VK_NULL_HANDLE };
 		unsigned indexCount{ 0 };
-		glm::mat4 mvp{ 1.0f };
-		glm::mat4 model{ 1.0f };
-		glm::vec4 baseColor{ 1.0f };
-		float metallic{ 0.0f };
-		float roughness{ 1.0f };
+		ObjectUniforms object{};
 		VkDescriptorSet materialSet{ VK_NULL_HANDLE };
 	};
 
@@ -72,7 +90,9 @@ namespace wgfx::vulkan
 			return mDefaultMaterialSet;
 		}
 
-		void render(const Context& context, glm::vec4 clearColor,
+		void render(const Context& context,
+			const FrameUniforms& frameUniforms,
+			glm::vec4 clearColor,
 			std::span<const DrawItem> draws) noexcept;
 
 		void wait_idle() const noexcept;
@@ -87,10 +107,12 @@ namespace wgfx::vulkan
 		void create_command_buffers();
 		void create_uniform_buffers(const Context& context);
 		void create_frame_descriptor_resources();
+		void create_object_descriptor_resources();
 		void create_depth_buffers(const Context& context,
 			const Swapchain& swapchain);
 		void create_render_finished_semaphores(unsigned imageCount);
 		bool update_uniforms(unsigned frame,
+			const FrameUniforms& frameUniforms,
 			std::span<const DrawItem> draws) noexcept;
 		void record(unsigned frame, const Swapchain& swapchain,
 			unsigned imageIndex, VkClearColorValue clearColor,
@@ -107,19 +129,25 @@ namespace wgfx::vulkan
 		Pipeline mPipeline;
 
 		VkDescriptorSetLayout mFrameSetLayout{ VK_NULL_HANDLE };
+		VkDescriptorSetLayout mObjectSetLayout{ VK_NULL_HANDLE };
 		VkDescriptorSetLayout mMaterialSetLayout{ VK_NULL_HANDLE };
 		VkDescriptorPool mFramePool{ VK_NULL_HANDLE };
+		VkDescriptorPool mObjectPool{ VK_NULL_HANDLE };
 		VkDescriptorPool mMaterialPool{ VK_NULL_HANDLE };
 		std::array<VkDescriptorSet, FramesInFlight> mFrameSets{};
+		std::array<VkDescriptorSet, FramesInFlight> mObjectSets{};
 		VkDescriptorSet mDefaultMaterialSet{ VK_NULL_HANDLE };
 		Texture mDefaultTexture;
 
 		VkCommandPool mCommandPool{ VK_NULL_HANDLE };
 		std::vector<VkCommandBuffer> mCommands;
 
-		std::array<Buffer, FramesInFlight> mUniformBuffers;
-		std::array<void*, FramesInFlight> mUniformMapped{};
-		VkDeviceSize mUniformStride{ 0 };
+		std::array<Buffer, FramesInFlight> mFrameUniformBuffers;
+		std::array<void*, FramesInFlight> mFrameMapped{};
+
+		std::array<Buffer, FramesInFlight> mObjectUniformBuffers;
+		std::array<void*, FramesInFlight> mObjectMapped{};
+		VkDeviceSize mObjectUniformStride{ 0 };
 
 		VkFormat mDepthFormat{ VK_FORMAT_UNDEFINED };
 		std::array<DepthBuffer, FramesInFlight> mDepthBuffers;

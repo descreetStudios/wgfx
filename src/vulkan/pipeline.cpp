@@ -41,6 +41,7 @@ namespace wgfx::vulkan
 
 	void Pipeline::create(VkDevice device, VkFormat colorFormat,
 		VkFormat depthFormat, VkDescriptorSetLayout frameLayout,
+		VkDescriptorSetLayout objectLayout,
 		VkDescriptorSetLayout materialLayout)
 	{
 		destroy();
@@ -67,7 +68,7 @@ namespace wgfx::vulkan
 				"vkCreateShaderModule (triangle.frag)");
 
 			const VkDescriptorSetLayout setLayouts[]{
-				frameLayout, materialLayout };
+				frameLayout, objectLayout, materialLayout };
 
 			VkPipelineLayoutCreateInfo layoutInfo{
 				VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };

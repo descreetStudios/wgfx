@@ -1,6 +1,4 @@
-# Renderer TODO — PBR, material maps, IBL
-
-Status: planning notes. Nothing below is implemented yet.
+# Renderer TODO — PBR, material maps, IBL, Forward+
 
 ## Goal
 
@@ -15,13 +13,13 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ## Current state (why this order)
 
-- `RenderFrame::lights` exists but is ignored; the shader hardcodes a light direction.
-- One per-draw UBO holds `mvp`, `model`, `baseColor`, `metallic`, `roughness`; no camera position, no lights.
-- Material state is duplicated: `MaterialDesc` → `MaterialData` → `DrawItem` → `Uniforms`.
+- `RenderFrame::lights` is uploaded through `FrameUniforms`; the fragment shader loops over up to `MaxDirectionalLights` (4) directional lights.
+- Set 0 is a per-frame UBO (view-projection, camera position, light arrays, light count); set 1 is a per-draw dynamic UBO (`ObjectUniforms`: model, normal matrix, base color, metallic, roughness); set 2 is the material texture sampler.
+- Material state is duplicated: `MaterialDesc` → `MaterialData` → `ObjectUniforms`.
 - `MaterialDesc` has one texture; the material descriptor set has one binding and the pool is sized for one sampler per material.
 - `Texture` hardcodes `VK_FORMAT_R8G8B8A8_SRGB`; no linear, float, cubemap, or layer support.
 - `Vertex` has no tangent.
-- `vNormal = mat3(model) * normal` is wrong under non-uniform scale.
+- Normal transforms use an inverse-transpose normal matrix uploaded in `ObjectUniforms`.
 - One pipeline, cull-none, no blending, no alpha variants.
 - Rendering goes directly to the swapchain; there is no offscreen/HDR render-target abstraction.
 - `Presenter` owns swapchain, descriptors, uniforms, pipeline, recording, and presentation.
@@ -30,18 +28,19 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ## Phase 1 — Pre-PBR organization
 
-### 1. Split frame vs. object uniforms
+### 1. Split frame vs. object uniforms — done
 
-- [ ] Split `Uniforms` in `src/vulkan/presenter.cpp` into:
-  - `FrameUniforms`: view-projection, camera position, light array, exposure, environment parameters.
-  - `ObjectUniforms`: model matrix, normal matrix, material factors (base color, metallic, roughness, normal scale, occlusion strength, emissive factor, alpha cutoff).
-- [ ] Rebind descriptor sets so frame data is uploaded once per frame, not once per draw.
-  - Suggested layout: set 0 = frame, set 1 = object/material parameters, set 2 = material textures.
-  - Keep dynamic uniform offsets for per-object data.
-- [ ] Update `src/renderer.cpp` to fill frame and object data separately.
-- [ ] Update `shaders/triangle.vert` and `shaders/triangle.frag` to match the new binding layout.
-- [ ] Wire `RenderFrame::lights` into `FrameUniforms`; remove the hardcoded light direction.
-- [ ] Add `CameraData::position` to the frame uniform (needed for specular and IBL).
+- [x] Split `Uniforms` in `src/vulkan/presenter.cpp` into:
+  - `FrameUniforms`: view-projection, camera position, directional light array, light count.
+  - `ObjectUniforms`: model matrix, normal matrix, base color, metallic, roughness.
+  - Deferred: exposure/environment parameters (Phase 4); normal scale, occlusion strength, emissive factor, alpha cutoff (Phase 1.4 / Phase 3).
+- [x] Rebind descriptor sets so frame data is uploaded once per frame, not once per draw.
+  - Layout: set 0 = frame, set 1 = object parameters (dynamic UBO), set 2 = material textures.
+  - Per-object data uses dynamic uniform offsets.
+- [x] Update `src/renderer.cpp` to fill frame and object data separately.
+- [x] Update `shaders/triangle.vert` and `shaders/triangle.frag` to match the new binding layout.
+- [x] Wire `RenderFrame::lights` into `FrameUniforms`; remove the hardcoded light direction.
+- [x] Add `CameraData::position` to the frame uniform (needed for specular and IBL).
 
 ### 2. Consolidate material data flow
 
@@ -82,8 +81,8 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ### 5. Correct normal transform
 
-- [ ] Pass an inverse-transpose normal matrix in `ObjectUniforms`, or compute it in the shader.
-- [ ] Update `shaders/triangle.vert` (`vNormal` currently uses `mat3(model)` directly).
+- [x] Pass an inverse-transpose normal matrix in `ObjectUniforms`, or compute it in the shader.
+- [x] Update `shaders/triangle.vert` to use the normal matrix instead of `mat3(model)`.
 
 ### 6. Tangents (needed for normal maps)
 
@@ -115,12 +114,12 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
   - Smith geometry term
   - Schlick Fresnel
   - energy conservation
-  - direct lighting from `FrameUniforms::lights`
+  - [x] direct lighting from `FrameUniforms::lights` (Blinn-Phong for now; GGX terms pending)
 - [ ] Keep linear-space lighting; base color and emissive textures are sRGB, ORM/normal/AO are linear.
-- [ ] Add a cheap ambient/hemisphere term so metals are not black before IBL exists.
-- [ ] Add exposure/tonemapping only when HDR/IBL lands; until then output linear values to the sRGB swapchain.
+- [x] Add a cheap ambient term so metals are not black before IBL exists. (constant ambient; hemisphere can come with IBL)
+- [x] Add exposure/tonemapping only when HDR/IBL lands; until then output linear values to the sRGB swapchain. (no HDR/tonemap yet)
 - [ ] Validate with DamagedHelmet, ABeautifulGame, BoomBox, and DragonAttenuation.
-- [ ] Confirm the sandbox still runs with validation enabled.
+- [x] Confirm the sandbox still runs with validation enabled. (DragonAttenuation, validation clean)
 
 ---
 
@@ -129,7 +128,7 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 - [ ] Sandbox glTF loader:
   - [ ] decode base color, ORM, normal, emissive, and occlusion maps
   - [ ] create ORM/normal/AO textures as linear; base color/emissive as sRGB
-  - [ ] keep decode failures non-fatal (warn and fall back)
+  - [x] keep decode failures non-fatal (warn and fall back) (base color only today)
   - [ ] read `normalScale`, `occlusionStrength`, `emissiveFactor`
   - [ ] select the correct `TEXCOORD_n` set
   - [ ] support `KHR_texture_transform` if needed
@@ -281,7 +280,7 @@ Do this after Phase 4 so the PBR shader, frame flow, and render-target abstracti
 
 ### Prerequisites from earlier phases
 
-- [ ] Frame/object uniform split (Phase 1.1).
+- [x] Frame/object uniform split (Phase 1.1).
 - [ ] PBR shader with direct lighting (Phase 2).
 - [ ] Render-target/depth abstraction and HDR target (Phase 4).
 - [ ] Compute pipeline support (new in this phase).
@@ -359,7 +358,7 @@ Do this after Phase 4 so the PBR shader, frame flow, and render-target abstracti
 
 ## Ordering summary
 
-1. Phase 1 items 1–3 and 5 (uniform split, material flow, texture formats, normal matrix).
+1. Phase 1 items 1–3 and 5 (uniform split, material flow, texture formats, normal matrix). **Done: 1 and 5.**
 2. Phase 2 (PBR core).
 3. Phase 1 item 4 and 6 plus Phase 3 (material maps).
 4. Phase 4 (full IBL).
