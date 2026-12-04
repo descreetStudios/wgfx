@@ -122,10 +122,14 @@ TEST_CASE("renderer uploads textures and renders textured materials",
 		REQUIRE(material);
 
 		const std::vector<wgfx::Vertex> vertices{
-			{ { -0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f } },
-			{ {  0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f } },
-			{ {  0.5f,  0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 1.0f, 1.0f } },
-			{ { -0.5f,  0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f } }
+			{ { -0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f },
+				{ 1.0f, 0.0f, 0.0f, 1.0f } },
+			{ {  0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f },
+				{ 1.0f, 0.0f, 0.0f, 1.0f } },
+			{ {  0.5f,  0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 1.0f, 1.0f },
+				{ 1.0f, 0.0f, 0.0f, 1.0f } },
+			{ { -0.5f,  0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f },
+				{ 1.0f, 0.0f, 0.0f, 1.0f } }
 		};
 		const std::vector<u32> indices{ 0, 1, 2, 0, 2, 3 };
 
@@ -247,9 +251,12 @@ TEST_CASE("renderer accepts opaque handles and a render frame",
 	REQUIRE(renderer != nullptr);
 
 	const std::vector<wgfx::Vertex> vertices{
-		{ { 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 0.0f, 0.0f } },
-		{ { 1.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 1.0f, 0.0f } },
-		{ { 0.0f, 1.0f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 0.0f, 1.0f } }
+		{ { 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 0.0f, 0.0f },
+			{ 1.0f, 0.0f, 0.0f, 1.0f } },
+		{ { 1.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 1.0f, 0.0f },
+			{ 1.0f, 0.0f, 0.0f, 1.0f } },
+		{ { 0.0f, 1.0f, 0.0f },{ 0.0f, 0.0f, 1.0f },{ 0.0f, 1.0f },
+			{ 1.0f, 0.0f, 0.0f, 1.0f } }
 	};
 	const std::vector<u32> indices{ 0, 1, 2 };
 

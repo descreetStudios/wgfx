@@ -3,6 +3,7 @@
 layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec2 vUv;
 layout(location = 2) in vec3 vWorldPosition;
+layout(location = 3) in vec4 vTangent;
 
 layout(set = 0, binding = 0) uniform Frame
 {
@@ -48,9 +49,51 @@ vec3 fresnel_schlick(float cosTheta, vec3 f0)
 		pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
 }
 
+mat3 build_tbn(vec3 n)
+{
+	const vec3 projected = vTangent.xyz -
+		n * dot(n, vTangent.xyz);
+	const float projectedLength = dot(projected, projected);
+
+	if (projectedLength > 1e-12)
+	{
+		const vec3 t = projected * inversesqrt(projectedLength);
+		const vec3 b = cross(n, t) * vTangent.w;
+		return mat3(t, b, n);
+	}
+
+	const vec3 dp1 = dFdx(vWorldPosition);
+	const vec3 dp2 = dFdy(vWorldPosition);
+	const vec2 duv1 = dFdx(vUv);
+	const vec2 duv2 = dFdy(vUv);
+
+	vec3 t = cross(dp2, n) * duv1.x + cross(n, dp1) * duv2.x;
+	vec3 b = cross(dp2, n) * duv1.y + cross(n, dp1) * duv2.y;
+	const float lengthSquared = max(dot(t, t), dot(b, b));
+
+	if (lengthSquared > 1e-12)
+	{
+		const float inv = inversesqrt(lengthSquared);
+		t *= inv;
+		b *= inv;
+	}
+	else
+	{
+		const vec3 up = abs(n.z) < 0.999
+			? vec3(0.0, 0.0, 1.0)
+			: vec3(1.0, 0.0, 0.0);
+		t = normalize(cross(up, n));
+		b = cross(n, t);
+	}
+
+	return mat3(t, b, n);
+}
+
 void main()
 {
-	const vec3 n = normalize(vNormal);
+	const vec3 geometricNormal = normalize(vNormal);
+	const vec3 n = normalize(build_tbn(geometricNormal) *
+		vec3(0.0, 0.0, 1.0));
 	const vec3 v = normalize(frame.cameraPosition.xyz - vWorldPosition);
 
 	const vec3 albedo =

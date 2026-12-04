@@ -159,7 +159,7 @@ int main()
 		"../../../sandbox/res/models/" };
 
 	const std::filesystem::path ScenePath{
-		ModelsPath / "DamagedHelmet/glTF/DamagedHelmet.gltf" };
+		ModelsPath / "DragonAttenuation/glTF/DragonAttenuation.gltf" };
 
 	Node root;
 	try

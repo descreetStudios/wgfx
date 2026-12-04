@@ -86,11 +86,9 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ### 6. Tangents (needed for normal maps)
 
-- [ ] Decide between:
-  - adding `glm::vec4 tangent` to `wgfx::Vertex`, loading `TANGENT` in the sandbox glTF loader, and updating the vertex input layout; or
-  - deriving a TBN basis in the fragment shader from screen-space derivatives.
-- [ ] Prefer the vertex tangent when the accessor exists; fall back to derivative TBN.
-- [ ] Update `src/vulkan/pipeline.cpp` vertex attributes and `wgfx::Vertex` size/offsets.
+- [x] Add `glm::vec4 tangent` to `wgfx::Vertex`, load `TANGENT` in the sandbox glTF loader, and update the vertex input layout.
+- [x] Prefer the vertex tangent when the accessor exists; fall back to derivative TBN.
+- [x] Update `src/vulkan/pipeline.cpp` vertex attributes and `wgfx::Vertex` size/offsets.
 
 ### 7. Optional pipeline variants
 
@@ -132,6 +130,7 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
   - [ ] read `normalScale`, `occlusionStrength`, `emissiveFactor`
   - [ ] select the correct `TEXCOORD_n` set
   - [ ] support `KHR_texture_transform` if needed
+  - [x] generate MikkTSpace tangents for primitives without `TANGENT`
 - [ ] Shader:
   - [ ] sample ORM: `roughness = G * roughnessFactor`, `metallic = B * metallicFactor`
   - [ ] sample normal map and build the TBN
@@ -358,9 +357,9 @@ Do this after Phase 4 so the PBR shader, frame flow, and render-target abstracti
 
 ## Ordering summary
 
-1. Phase 1 items 1-5 (uniform split, material flow, texture formats, material descriptors, normal matrix). **Done.**
-2. Phase 2 (PBR core).
-3. Phase 1 item 6 plus Phase 3 (tangents and material maps).
+1. Phase 1 items 1-6 (uniform split, material flow, texture formats, material descriptors, normal matrix, tangents). **Done.**
+2. Phase 2 (PBR core). **Done.**
+3. Phase 3 (material maps).
 4. Phase 4 (full IBL).
 5. Phase 5 (Forward+).
 6. Extensions later: clearcoat, sheen, transmission, iridescence, shadows, bindless materials, MSAA.

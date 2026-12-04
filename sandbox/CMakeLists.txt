@@ -53,6 +53,15 @@ target_compile_options(wgfx_stb PRIVATE
 	$<$<NOT:$<C_COMPILER_ID:MSVC>>:-w>
 )
 
+add_library(wgfx_mikktspace STATIC
+	"src/mikktspace/mikktspace.c"
+)
+
+target_compile_options(wgfx_mikktspace PRIVATE
+	$<$<C_COMPILER_ID:MSVC>:/W0>
+	$<$<NOT:$<C_COMPILER_ID:MSVC>>:-w>
+)
+
 add_executable(wgfx_sandbox 
 	"src/main.cpp"
 	"src/window.cpp"
@@ -67,6 +76,7 @@ PRIVATE
 	glfw
 	wgfx_cgltf
 	wgfx_stb
+	wgfx_mikktspace
 )
 
 if(APPLE)

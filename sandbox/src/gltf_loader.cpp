@@ -12,6 +12,8 @@
 #include <cgltf.h>
 #include <stb_image.h>
 
+#include "mikktspace/mikktspace.h"
+
 namespace
 {
 	struct CgltfOwner
@@ -174,6 +176,97 @@ namespace
 		return materials;
 	}
 
+	struct TangentMesh
+	{
+		std::span<wgfx::Vertex> vertices;
+		std::span<const u32> indices;
+	};
+
+	const TangentMesh& tangent_mesh(const SMikkTSpaceContext* context)
+	{
+		return *static_cast<const TangentMesh*>(context->m_pUserData);
+	}
+
+	std::size_t tangent_index(
+		const SMikkTSpaceContext* context, int face, int vert)
+	{
+		const TangentMesh& mesh{ tangent_mesh(context) };
+		return mesh.indices[static_cast<std::size_t>(face) * 3u +
+			static_cast<std::size_t>(vert)];
+	}
+
+	int tangent_face_count(const SMikkTSpaceContext* context)
+	{
+		return static_cast<int>(tangent_mesh(context).indices.size() / 3u);
+	}
+
+	int tangent_face_vertices(const SMikkTSpaceContext*, int)
+	{
+		return 3;
+	}
+
+	void tangent_position(const SMikkTSpaceContext* context,
+		float out[], int face, int vert)
+	{
+		const glm::vec3& position{
+			tangent_mesh(context).vertices[
+				tangent_index(context, face, vert)].position };
+		out[0] = position.x;
+		out[1] = position.y;
+		out[2] = position.z;
+	}
+
+	void tangent_normal(const SMikkTSpaceContext* context,
+		float out[], int face, int vert)
+	{
+		glm::vec3 normal{ tangent_mesh(context).vertices[
+			tangent_index(context, face, vert)].normal };
+
+		const float length{ glm::length(normal) };
+		normal = length > 0.0f
+			? normal / length
+			: glm::vec3{ 0.0f, 1.0f, 0.0f };
+
+		out[0] = normal.x;
+		out[1] = normal.y;
+		out[2] = normal.z;
+	}
+
+	void tangent_texcoord(const SMikkTSpaceContext* context,
+		float out[], int face, int vert)
+	{
+		const glm::vec2& uv{ tangent_mesh(context).vertices[
+			tangent_index(context, face, vert)].uv };
+		out[0] = uv.x;
+		out[1] = uv.y;
+	}
+
+	void tangent_set(const SMikkTSpaceContext* context,
+		const float tangent[], float sign, int face, int vert)
+	{
+		const TangentMesh& mesh{ tangent_mesh(context) };
+		mesh.vertices[tangent_index(context, face, vert)].tangent = {
+			tangent[0], tangent[1], tangent[2], sign };
+	}
+
+	void generate_tangents(std::span<wgfx::Vertex> vertices,
+		std::span<const u32> indices)
+	{
+		TangentMesh mesh{ vertices, indices };
+
+		SMikkTSpaceInterface interface{};
+		interface.m_getNumFaces = tangent_face_count;
+		interface.m_getNumVerticesOfFace = tangent_face_vertices;
+		interface.m_getPosition = tangent_position;
+		interface.m_getNormal = tangent_normal;
+		interface.m_getTexCoord = tangent_texcoord;
+		interface.m_setTSpaceBasic = tangent_set;
+
+		SMikkTSpaceContext context{ &interface, &mesh };
+		if (genTangSpaceDefault(&context) == 0)
+			WCORE_WARN("failed to generate tangents for a primitive");
+	}
+
 	wgfx::MeshHandle create_mesh(wgfx::Renderer& renderer,
 		const cgltf_primitive& primitive)
 	{
@@ -189,6 +282,8 @@ namespace
 			&primitive, cgltf_attribute_type_normal, 0) };
 		const cgltf_accessor* uvs{ cgltf_find_accessor(
 			&primitive, cgltf_attribute_type_texcoord, 0) };
+		const cgltf_accessor* tangents{ cgltf_find_accessor(
+			&primitive, cgltf_attribute_type_tangent, 0) };
 
 		std::vector<wgfx::Vertex> vertices(positions->count);
 
@@ -211,6 +306,12 @@ namespace
 					&vertex.uv.x, 2);
 			}
 			else vertex.uv = { 0.0f, 0.0f };
+
+			if (tangents != nullptr)
+			{
+				cgltf_accessor_read_float(tangents, i,
+					&vertex.tangent.x, 4);
+			}
 		}
 
 		std::vector<u32> indices;
@@ -230,6 +331,12 @@ namespace
 			indices.resize(positions->count);
 			for (cgltf_size i{ 0 }; i < positions->count; ++i)
 				indices[i] = static_cast<u32>(i);
+		}
+
+		if (tangents == nullptr && primitive.material != nullptr &&
+			primitive.material->normal_texture.texture != nullptr)
+		{
+			generate_tangents(vertices, indices);
 		}
 
 		return renderer.create_mesh({ vertices, indices });
