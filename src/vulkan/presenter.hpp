@@ -38,6 +38,25 @@ namespace wgfx::vulkan
 	static_assert(sizeof(FrameUniforms) % 16 == 0);
 	static_assert(sizeof(ObjectUniforms) % 16 == 0);
 
+	enum MaterialTextureBinding : unsigned
+	{
+		MaterialBaseColor = 0,
+		MaterialMetallicRoughness,
+		MaterialNormal,
+		MaterialOcclusion,
+		MaterialEmissive,
+		MaterialTextureCount,
+	};
+
+	struct MaterialTexture
+	{
+		VkImageView view{ VK_NULL_HANDLE };
+		VkSampler sampler{ VK_NULL_HANDLE };
+	};
+
+	using MaterialTextures =
+		std::array<MaterialTexture, MaterialTextureCount>;
+
 	struct DrawItem
 	{
 		VkBuffer vertexBuffer{ VK_NULL_HANDLE };
@@ -74,7 +93,7 @@ namespace wgfx::vulkan
 		void recreate(const Context& context);
 
 		VkDescriptorSet create_material_set(
-			VkImageView view, VkSampler sampler);
+			const MaterialTextures& textures);
 		void destroy_material_set(VkDescriptorSet set) noexcept;
 
 		VkImageView default_texture_view() const noexcept

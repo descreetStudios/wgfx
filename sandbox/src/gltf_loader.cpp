@@ -5,7 +5,6 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include <wcore/log.hpp>
@@ -44,7 +43,8 @@ namespace
 	}
 
 	wgfx::TextureHandle create_texture(wgfx::Renderer& renderer,
-		const cgltf_image& image, const std::string& directory)
+		const cgltf_image& image, const std::string& directory,
+		wgfx::TextureFormat format)
 	{
 		int width{ 0 };
 		int height{ 0 };
@@ -75,9 +75,15 @@ namespace
 
 		const std::span<const u8> view{ pixels,
 			static_cast<std::size_t>(width) * height * 4u };
-		const wgfx::TextureHandle texture{ renderer.create_texture(
-			{ static_cast<unsigned>(width),
-				static_cast<unsigned>(height), view }) };
+
+		wgfx::TextureDesc desc;
+		desc.width = static_cast<unsigned>(width);
+		desc.height = static_cast<unsigned>(height);
+		desc.pixels = view;
+		desc.format = format;
+
+		const wgfx::TextureHandle texture{
+			renderer.create_texture(desc) };
 
 		stbi_image_free(pixels);
 		return texture;
@@ -90,6 +96,21 @@ namespace
 	{
 		std::vector<wgfx::MaterialHandle> materials(
 			data.materials_count);
+
+		const auto assign_texture = [&textures](
+			const cgltf_texture_view& view,
+			wgfx::TextureHandle& out)
+		{
+			if (view.texture == nullptr ||
+				view.texture->image == nullptr)
+			{
+				return;
+			}
+
+			const auto found{ textures.find(view.texture->image) };
+			if (found != textures.end())
+				out = found->second;
+		};
 
 		for (cgltf_size i{ 0 }; i < data.materials_count; ++i)
 		{
@@ -115,15 +136,25 @@ namespace
 				if (pbr.metallic_roughness_texture.texture != nullptr)
 					desc.metallic = 0.0f;
 
-				if (pbr.base_color_texture.texture != nullptr &&
-					pbr.base_color_texture.texture->image != nullptr)
-				{
-					const auto found{ textures.find(
-						pbr.base_color_texture.texture->image) };
-					if (found != textures.end())
-						desc.baseColorTexture = found->second;
-				}
+				assign_texture(pbr.base_color_texture,
+					desc.baseColorTexture);
+				assign_texture(pbr.metallic_roughness_texture,
+					desc.metallicRoughnessTexture);
 			}
+
+			assign_texture(source.normal_texture, desc.normalTexture);
+			desc.normalScale = source.normal_texture.scale;
+
+			assign_texture(source.occlusion_texture,
+				desc.occlusionTexture);
+			desc.occlusionStrength = source.occlusion_texture.scale;
+
+			assign_texture(source.emissive_texture,
+				desc.emissiveTexture);
+			desc.emissiveFactor = {
+				source.emissive_factor[0],
+				source.emissive_factor[1],
+				source.emissive_factor[2] };
 
 			// TODO: Approximate transmission with the volume attenuation color,
 			// since the renderer has no transmission pass yet.
@@ -306,20 +337,37 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 	const cgltf_data& data{ *owner.data };
 	const std::string directory{ directory_of(filePath) };
 
-	// The renderer only samples base color textures. Skip normal, ORM,
-	// emissive and occlusion maps so an unsupported encoding in a map we
-	// cannot use cannot abort the scene.
-	std::unordered_set<const cgltf_image*> baseColorImages;
+	std::unordered_map<const cgltf_image*, wgfx::TextureFormat>
+		imageFormats;
+
+	const auto add_image = [&imageFormats](
+		const cgltf_texture_view& view,
+		wgfx::TextureFormat format)
+	{
+		if (view.texture != nullptr && view.texture->image != nullptr)
+			imageFormats.emplace(view.texture->image, format);
+	};
+
 	for (cgltf_size i{ 0 }; i < data.materials_count; ++i)
 	{
 		const cgltf_material& material{ data.materials[i] };
-		if (!material.has_pbr_metallic_roughness)
-			continue;
 
-		const cgltf_texture_view& view{
-			material.pbr_metallic_roughness.base_color_texture };
-		if (view.texture != nullptr && view.texture->image != nullptr)
-			baseColorImages.insert(view.texture->image);
+		if (material.has_pbr_metallic_roughness)
+		{
+			const cgltf_pbr_metallic_roughness& pbr{
+				material.pbr_metallic_roughness };
+			add_image(pbr.base_color_texture,
+				wgfx::TextureFormat::RGBA8Srgb);
+			add_image(pbr.metallic_roughness_texture,
+				wgfx::TextureFormat::RGBA8Unorm);
+		}
+
+		add_image(material.normal_texture,
+			wgfx::TextureFormat::RGBA8Unorm);
+		add_image(material.occlusion_texture,
+			wgfx::TextureFormat::RGBA8Unorm);
+		add_image(material.emissive_texture,
+			wgfx::TextureFormat::RGBA8Srgb);
 	}
 
 	std::unordered_map<const cgltf_image*,
@@ -327,13 +375,15 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 	for (cgltf_size i{ 0 }; i < data.images_count; ++i)
 	{
 		const cgltf_image& image{ data.images[i] };
-		if (baseColorImages.find(&image) == baseColorImages.end())
+		const auto format = imageFormats.find(&image);
+		if (format == imageFormats.end())
 			continue;
 
 		try
 		{
 			textures.emplace(&image,
-				create_texture(renderer, image, directory));
+				create_texture(renderer, image, directory,
+					format->second));
 		}
 		catch (const std::exception& ex)
 		{

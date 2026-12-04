@@ -109,6 +109,13 @@ TEST_CASE("renderer uploads textures and renders textured materials",
 		materialDesc.metallic = 0.25f;
 		materialDesc.roughness = 0.5f;
 		materialDesc.baseColorTexture = texture;
+		materialDesc.metallicRoughnessTexture = texture;
+		materialDesc.normalTexture = texture;
+		materialDesc.normalScale = 0.75f;
+		materialDesc.occlusionTexture = texture;
+		materialDesc.occlusionStrength = 0.5f;
+		materialDesc.emissiveTexture = texture;
+		materialDesc.emissiveFactor = { 0.1f, 0.2f, 0.3f };
 
 		const wgfx::MaterialHandle material{
 			renderer->create_material(materialDesc) };
@@ -146,6 +153,68 @@ TEST_CASE("renderer uploads textures and renders textured materials",
 	DestroyWindow(hwnd);
 }
 #endif
+
+TEST_CASE("renderer rebinds a material after its texture is destroyed",
+	"[renderer][gpu]")
+{
+	auto renderer = wgfx::Renderer::create(
+		{}, wgfx::NativeWindow{});
+	REQUIRE(renderer != nullptr);
+
+	std::vector<u8> pixels(4u * 4u * 4u, 255);
+
+	const wgfx::TextureHandle texture{
+		renderer->create_texture({ 4, 4, pixels }) };
+	REQUIRE(texture);
+
+	wgfx::MaterialDesc desc;
+	desc.baseColorTexture = texture;
+	desc.metallicRoughnessTexture = texture;
+	desc.normalTexture = texture;
+	desc.occlusionTexture = texture;
+	desc.emissiveTexture = texture;
+
+	const wgfx::MaterialHandle material{
+		renderer->create_material(desc) };
+	REQUIRE(material);
+
+	renderer->destroy_texture(texture);
+	renderer->destroy_material(material);
+}
+
+TEST_CASE("renderer keeps metallic-roughness and occlusion separate",
+	"[renderer][gpu]")
+{
+	auto renderer = wgfx::Renderer::create(
+		{}, wgfx::NativeWindow{});
+	REQUIRE(renderer != nullptr);
+
+	std::vector<u8> pixels(4u * 4u * 4u, 255);
+
+	wgfx::TextureDesc maskDesc{ 4, 4, pixels };
+	maskDesc.format = wgfx::TextureFormat::RGBA8Unorm;
+
+	const wgfx::TextureHandle metalRough{
+		renderer->create_texture(maskDesc) };
+	REQUIRE(metalRough);
+
+	const wgfx::TextureHandle occlusion{
+		renderer->create_texture(maskDesc) };
+	REQUIRE(occlusion);
+	REQUIRE(metalRough.id != occlusion.id);
+
+	wgfx::MaterialDesc desc;
+	desc.metallicRoughnessTexture = metalRough;
+	desc.occlusionTexture = occlusion;
+
+	const wgfx::MaterialHandle material{
+		renderer->create_material(desc) };
+	REQUIRE(material);
+
+	renderer->destroy_texture(metalRough);
+	renderer->destroy_texture(occlusion);
+	renderer->destroy_material(material);
+}
 
 TEST_CASE("renderer can be created and destroyed repeatedly",
 	"[renderer][gpu]")

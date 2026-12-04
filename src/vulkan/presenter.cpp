@@ -128,17 +128,24 @@ namespace wgfx::vulkan
 		if (result != VK_SUCCESS)
 			fail(result, "vkCreateDescriptorSetLayout (object)");
 
-		VkDescriptorSetLayoutBinding materialBinding{};
-		materialBinding.binding = 0;
-		materialBinding.descriptorType =
-			VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		materialBinding.descriptorCount = 1;
-		materialBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+		std::array<VkDescriptorSetLayoutBinding,
+			MaterialTextureCount> materialBindings{};
+
+		for (unsigned i{ 0 }; i < MaterialTextureCount; ++i)
+		{
+			VkDescriptorSetLayoutBinding& binding{
+				materialBindings[i] };
+			binding.binding = i;
+			binding.descriptorType =
+				VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			binding.descriptorCount = 1;
+			binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+		}
 
 		VkDescriptorSetLayoutCreateInfo materialInfo{
 			VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-		materialInfo.bindingCount = 1;
-		materialInfo.pBindings = &materialBinding;
+		materialInfo.bindingCount = MaterialTextureCount;
+		materialInfo.pBindings = materialBindings.data();
 
 		result = vkCreateDescriptorSetLayout(
 			mDevice, &materialInfo, nullptr, &mMaterialSetLayout);
@@ -150,7 +157,7 @@ namespace wgfx::vulkan
 	{
 		VkDescriptorPoolSize poolSize{
 			VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-			MaxMaterials };
+			MaxMaterials * MaterialTextureCount };
 
 		VkDescriptorPoolCreateInfo poolInfo{
 			VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
@@ -194,18 +201,39 @@ namespace wgfx::vulkan
 		create(mDefaultEmissiveTexture, black,
 			TextureFormat::RGBA8Srgb);
 
-		mDefaultMaterialSet = create_material_set(
-			mDefaultTexture.view(), mDefaultTexture.sampler());
+		MaterialTextures defaults{};
+		defaults[MaterialBaseColor] = {
+			mDefaultTexture.view(), mDefaultTexture.sampler() };
+		defaults[MaterialMetallicRoughness] = {
+			mDefaultTexture.view(), mDefaultTexture.sampler() };
+		defaults[MaterialNormal] = {
+			mDefaultNormalTexture.view(),
+			mDefaultNormalTexture.sampler() };
+		defaults[MaterialOcclusion] = {
+			mDefaultTexture.view(), mDefaultTexture.sampler() };
+		defaults[MaterialEmissive] = {
+			mDefaultEmissiveTexture.view(),
+			mDefaultEmissiveTexture.sampler() };
+
+		mDefaultMaterialSet = create_material_set(defaults);
 	}
 
 	VkDescriptorSet Presenter::create_material_set(
-		VkImageView view, VkSampler sampler)
+		const MaterialTextures& textures)
 	{
 		if (mMaterialPool == VK_NULL_HANDLE ||
-			mMaterialSetLayout == VK_NULL_HANDLE ||
-			view == VK_NULL_HANDLE || sampler == VK_NULL_HANDLE)
+			mMaterialSetLayout == VK_NULL_HANDLE)
 		{
 			return VK_NULL_HANDLE;
+		}
+
+		for (const MaterialTexture& texture : textures)
+		{
+			if (texture.view == VK_NULL_HANDLE ||
+				texture.sampler == VK_NULL_HANDLE)
+			{
+				return VK_NULL_HANDLE;
+			}
 		}
 
 		VkDescriptorSetAllocateInfo allocInfo{
@@ -220,22 +248,30 @@ namespace wgfx::vulkan
 		if (result != VK_SUCCESS)
 			fail(result, "vkAllocateDescriptorSets (material)");
 
-		VkDescriptorImageInfo imageInfo{};
-		imageInfo.sampler = sampler;
-		imageInfo.imageView = view;
-		imageInfo.imageLayout =
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		std::array<VkDescriptorImageInfo,
+			MaterialTextureCount> imageInfos{};
+		std::array<VkWriteDescriptorSet,
+			MaterialTextureCount> writes{};
 
-		VkWriteDescriptorSet write{
-			VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-		write.dstSet = set;
-		write.dstBinding = 0;
-		write.descriptorCount = 1;
-		write.descriptorType =
-			VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		write.pImageInfo = &imageInfo;
+		for (unsigned i{ 0 }; i < MaterialTextureCount; ++i)
+		{
+			imageInfos[i].sampler = textures[i].sampler;
+			imageInfos[i].imageView = textures[i].view;
+			imageInfos[i].imageLayout =
+				VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-		vkUpdateDescriptorSets(mDevice, 1, &write, 0, nullptr);
+			writes[i].sType =
+				VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			writes[i].dstSet = set;
+			writes[i].dstBinding = i;
+			writes[i].descriptorCount = 1;
+			writes[i].descriptorType =
+				VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			writes[i].pImageInfo = &imageInfos[i];
+		}
+
+		vkUpdateDescriptorSets(mDevice, MaterialTextureCount,
+			writes.data(), 0, nullptr);
 		return set;
 	}
 

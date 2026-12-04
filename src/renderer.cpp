@@ -1,6 +1,7 @@
 #include <wgfx/renderer.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -41,17 +42,35 @@ namespace wgfx
 		VkDescriptorSet descriptorSet{ VK_NULL_HANDLE };
 	};
 
+	constexpr std::array<TextureHandle MaterialDesc::*,
+		vulkan::MaterialTextureCount> MaterialTextureMembers{
+		&MaterialDesc::baseColorTexture,
+		&MaterialDesc::metallicRoughnessTexture,
+		&MaterialDesc::normalTexture,
+		&MaterialDesc::occlusionTexture,
+		&MaterialDesc::emissiveTexture,
+	};
+
 	static bool material_references_texture(
 		const MaterialDesc& desc, TextureHandle texture) noexcept
 	{
-		return desc.baseColorTexture.id == texture.id;
+		for (const auto member : MaterialTextureMembers)
+		{
+			if ((desc.*member).id == texture.id)
+				return true;
+		}
+
+		return false;
 	}
 
 	static void clear_material_texture(
 		MaterialDesc& desc, TextureHandle texture) noexcept
 	{
-		if (desc.baseColorTexture.id == texture.id)
-			desc.baseColorTexture = {};
+		for (const auto member : MaterialTextureMembers)
+		{
+			if ((desc.*member).id == texture.id)
+				(desc.*member) = {};
+		}
 	}
 
 	struct Renderer::Impl
@@ -98,6 +117,63 @@ namespace wgfx
 		~Impl()
 		{
 			presenter.wait_idle();
+		}
+
+		vulkan::MaterialTexture resolve_texture(
+			TextureHandle handle, VkImageView fallbackView,
+			VkSampler fallbackSampler,
+			TextureHandle& resolved) const
+		{
+			resolved = handle;
+			if (!handle)
+				return { fallbackView, fallbackSampler };
+
+			const auto found{ textures.find(handle.id) };
+			if (found == textures.end())
+			{
+				resolved = {};
+				return { fallbackView, fallbackSampler };
+			}
+
+			return { found->second.view(), found->second.sampler() };
+		}
+
+		vulkan::MaterialTextures build_material_textures(
+			MaterialDesc& desc) const
+		{
+			vulkan::MaterialTextures out{};
+
+			out[vulkan::MaterialBaseColor] = resolve_texture(
+				desc.baseColorTexture,
+				presenter.default_texture_view(),
+				presenter.default_texture_sampler(),
+				desc.baseColorTexture);
+
+			out[vulkan::MaterialMetallicRoughness] = resolve_texture(
+				desc.metallicRoughnessTexture,
+				presenter.default_texture_view(),
+				presenter.default_texture_sampler(),
+				desc.metallicRoughnessTexture);
+
+			out[vulkan::MaterialNormal] = resolve_texture(
+				desc.normalTexture,
+				presenter.default_normal_view(),
+				presenter.default_normal_sampler(),
+				desc.normalTexture);
+
+			out[vulkan::MaterialOcclusion] = resolve_texture(
+				desc.occlusionTexture,
+				presenter.default_texture_view(),
+				presenter.default_texture_sampler(),
+				desc.occlusionTexture);
+
+			out[vulkan::MaterialEmissive] = resolve_texture(
+				desc.emissiveTexture,
+				presenter.default_emissive_view(),
+				presenter.default_emissive_sampler(),
+				desc.emissiveTexture);
+
+			return out;
 		}
 
 		vulkan::Context context;
@@ -187,27 +263,14 @@ namespace wgfx
 	{
 		const u64 id{ mImpl->nextMaterial++ };
 
-		VkImageView view{ mImpl->presenter.default_texture_view() };
-		VkSampler sampler{ mImpl->presenter.default_texture_sampler() };
-
 		MaterialDesc resolved{ material };
-
-		if (material.baseColorTexture)
-		{
-			const auto found{
-				mImpl->textures.find(material.baseColorTexture.id) };
-			if (found != mImpl->textures.end())
-			{
-				view = found->second.view();
-				sampler = found->second.sampler();
-			}
-			else resolved.baseColorTexture = {};
-		}
+		const vulkan::MaterialTextures textures{
+			mImpl->build_material_textures(resolved) };
 
 		MaterialData data;
 		data.desc = resolved;
 		data.descriptorSet = mImpl->presenter.create_material_set(
-			view, sampler);
+			textures);
 
 		mImpl->materials.emplace(id, data);
 		return MaterialHandle{ id };
@@ -267,8 +330,8 @@ namespace wgfx
 			clear_material_texture(material.desc, texture);
 			material.descriptorSet =
 				mImpl->presenter.create_material_set(
-					mImpl->presenter.default_texture_view(),
-					mImpl->presenter.default_texture_sampler());
+					mImpl->build_material_textures(
+						material.desc));
 		}
 
 		mImpl->textures.erase(found);

@@ -69,15 +69,15 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ### 4. Material descriptor growth
 
-- [ ] Extend `MaterialDesc` with:
-  - `metallicRoughnessTexture` (ORM; R = occlusion, G = roughness, B = metallic)
+- [x] Extend `MaterialDesc` with:
+  - `metallicRoughnessTexture` (G = roughness, B = metallic)
   - `normalTexture`, `normalScale`
-  - `occlusionTexture`, `occlusionStrength`
+  - `occlusionTexture` (R = occlusion), `occlusionStrength`
   - `emissiveTexture`, `emissiveFactor`
-- [ ] Update the material descriptor layout in `src/vulkan/presenter.cpp` to 4–5 combined image sampler bindings.
-- [ ] Update `create_material_pool` sampler count (`MaxMaterials × bindings`).
-- [ ] Update `destroy_texture` in `src/renderer.cpp` to scan every texture slot, not just base color.
-- [ ] Update the sandbox loader to fill the new slots.
+- [x] Update the material descriptor layout in `src/vulkan/presenter.cpp` to 4–5 combined image sampler bindings.
+- [x] Update `create_material_pool` sampler count (`MaxMaterials × bindings`).
+- [x] Update `destroy_texture` in `src/renderer.cpp` to scan every texture slot, not just base color.
+- [x] Update the sandbox loader to fill the new slots.
 
 ### 5. Correct normal transform
 
@@ -358,9 +358,9 @@ Do this after Phase 4 so the PBR shader, frame flow, and render-target abstracti
 
 ## Ordering summary
 
-1. Phase 1 items 1–3 and 5 (uniform split, material flow, texture formats, normal matrix). **Done: 1, 2, 3, and 5.**
+1. Phase 1 items 1-5 (uniform split, material flow, texture formats, material descriptors, normal matrix). **Done.**
 2. Phase 2 (PBR core).
-3. Phase 1 item 4 and 6 plus Phase 3 (material maps).
+3. Phase 1 item 6 plus Phase 3 (tangents and material maps).
 4. Phase 4 (full IBL).
 5. Phase 5 (Forward+).
 6. Extensions later: clearcoat, sheen, transmission, iridescence, shadows, bindless materials, MSAA.

@@ -99,6 +99,13 @@ namespace wgfx
 		float metallic{ 0.0f };
 		float roughness{ 1.0f };
 		TextureHandle baseColorTexture{};
+		TextureHandle metallicRoughnessTexture{};
+		TextureHandle normalTexture{};
+		float normalScale{ 1.0f };
+		TextureHandle occlusionTexture{};
+		float occlusionStrength{ 1.0f };
+		TextureHandle emissiveTexture{};
+		glm::vec3 emissiveFactor{ 0.0f };
 	};
 
 	inline constexpr unsigned MaxDirectionalLights{ 4 };
