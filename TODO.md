@@ -109,13 +109,13 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ## Phase 2 — PBR core
 
-- [ ] Replace the Lambert/Blinn-Phong shader with metallic-roughness PBR:
+- [x] Replace the Lambert/Blinn-Phong shader with metallic-roughness PBR:
   - GGX/Trowbridge-Reitz normal distribution
   - Smith geometry term
   - Schlick Fresnel
   - energy conservation
-  - [x] direct lighting from `FrameUniforms::lights` (Blinn-Phong for now; GGX terms pending)
-- [ ] Keep linear-space lighting; base color and emissive textures are sRGB, ORM/normal/AO are linear.
+  - [x] direct lighting from `FrameUniforms::lights` (GGX)
+- [x] Keep linear-space lighting; base color and emissive textures are sRGB, ORM/normal/AO are linear.
 - [x] Add a cheap ambient term so metals are not black before IBL exists. (constant ambient; hemisphere can come with IBL)
 - [x] Add exposure/tonemapping only when HDR/IBL lands; until then output linear values to the sRGB swapchain. (no HDR/tonemap yet)
 - [ ] Validate with DamagedHelmet, ABeautifulGame, BoomBox, and DragonAttenuation.

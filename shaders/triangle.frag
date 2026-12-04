@@ -25,39 +25,69 @@ layout(set = 2, binding = 0) uniform sampler2D baseColorTexture;
 
 layout(location = 0) out vec4 FragColor;
 
+const float Pi = 3.14159265359;
+
+float distribution_ggx(float nDotH, float roughness)
+{
+	const float a = roughness * roughness;
+	const float a2 = a * a;
+	const float denom = nDotH * nDotH * (a2 - 1.0) + 1.0;
+	return a2 / max(Pi * denom * denom, 1e-7);
+}
+
+float geometry_schlick_ggx(float nDotX, float roughness)
+{
+	const float r = roughness + 1.0;
+	const float k = (r * r) / 8.0;
+	return nDotX / max(nDotX * (1.0 - k) + k, 1e-7);
+}
+
+vec3 fresnel_schlick(float cosTheta, vec3 f0)
+{
+	return f0 + (1.0 - f0) *
+		pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
 void main()
 {
-	const vec3 normal = normalize(vNormal);
-	const vec3 viewDirection =
-		normalize(frame.cameraPosition.xyz - vWorldPosition);
+	const vec3 n = normalize(vNormal);
+	const vec3 v = normalize(frame.cameraPosition.xyz - vWorldPosition);
+
 	const vec3 albedo =
 		object.baseColor.rgb * texture(baseColorTexture, vUv).rgb;
-	const float metallic = object.materialParams.x;
-	const float roughness = object.materialParams.y;
+	const float metallic = clamp(object.materialParams.x, 0.0, 1.0);
+	const float roughness = clamp(object.materialParams.y, 0.04, 1.0);
 
-	const float shininess = mix(64.0, 4.0, roughness);
-	vec3 color = albedo * 0.15;
+	const vec3 f0 = mix(vec3(0.04), albedo, metallic);
+
+	vec3 radianceOut = vec3(0.0);
 
 	for (uint i = 0u; i < frame.lightCount.x; ++i)
 	{
-		const vec3 lightDirection =
-			normalize(frame.lightDirection[i].xyz);
+		const vec3 l = normalize(frame.lightDirection[i].xyz);
 		const vec3 radiance =
 			frame.lightColor[i].rgb * frame.lightDirection[i].w;
 
-		const float ndotl =
-			max(dot(normal, lightDirection), 0.0);
-		const vec3 halfVector =
-			normalize(lightDirection + viewDirection);
-		const float specular =
-			pow(max(dot(normal, halfVector), 0.0), shininess) *
-			(1.0 - roughness) * metallic;
+		const vec3 h = normalize(v + l);
+		const float nDotL = max(dot(n, l), 0.0);
+		const float nDotV = max(dot(n, v), 1e-4);
+		const float nDotH = max(dot(n, h), 0.0);
+		const float hDotV = max(dot(h, v), 0.0);
 
-		const vec3 diffuse =
-			albedo * (1.0 - metallic) * ndotl;
+		const float d = distribution_ggx(nDotH, roughness);
+		const float g =
+			geometry_schlick_ggx(nDotV, roughness) *
+			geometry_schlick_ggx(nDotL, roughness);
+		const vec3 f = fresnel_schlick(hDotV, f0);
 
-		color += (diffuse + vec3(specular)) * radiance;
+		const vec3 specular =
+			(d * g * f) / max(4.0 * nDotV * nDotL, 1e-4);
+		const vec3 kd = (vec3(1.0) - f) * (1.0 - metallic);
+		const vec3 diffuse = kd * albedo / Pi;
+
+		radianceOut += (diffuse + specular) * radiance * nDotL;
 	}
 
-	FragColor = vec4(color, 1.0);
+	const vec3 ambient = albedo * 0.15;
+	FragColor = vec4(ambient + radianceOut, 1.0);
 }
