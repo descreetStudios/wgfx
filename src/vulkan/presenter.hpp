@@ -95,7 +95,7 @@ namespace wgfx::vulkan
 
 		VkDescriptorSet create_material_set(
 			const MaterialTextures& textures);
-		void destroy_material_set(VkDescriptorSet set) noexcept;
+		void destroy_material_set(VkDescriptorSet set) const noexcept;
 
 		VkImageView default_texture_view() const noexcept
 		{

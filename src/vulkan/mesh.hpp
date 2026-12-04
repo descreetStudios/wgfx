@@ -16,8 +16,8 @@ namespace wgfx::vulkan
 	{
 	public:
 		Mesh() = default;
-		Mesh(const Allocator& allocator, VkQueue queue,
-			unsigned queueFamily,
+		Mesh(const Allocator& allocator,
+			VkQueue queue, unsigned queueFamily,
 			std::span<const wgfx::Vertex> vertices,
 			std::span<const u32> indices);
 		~Mesh() = default;

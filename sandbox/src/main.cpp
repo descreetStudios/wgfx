@@ -168,11 +168,11 @@ int main()
 
 	const std::array<ModelSpec, 5> modelSpecs{ {
 		{ "GuitarBackpack/glTF/GuitarBackpack.gltf",
-			{ -2.9f, 0.0f, -1.4f } },
+			{ -2.9f, 0.0f, -2.0f } },
 		{ "DragonAttenuation/glTF/DragonAttenuation.gltf",
-			{ 0.0f, 0.0f, -1.4f } },
+			{ 0.0f, 0.0f, -2.0f } },
 		{ "ABeautifulGame/glTF/ABeautifulGame.gltf",
-			{ 2.9f, 0.0f, -1.4f } },
+			{ 2.9f, 0.0f, -2.0f } },
 		{ "DamagedHelmet/glTF/DamagedHelmet.gltf",
 			{ -1.5f, 0.0f, 1.4f } },
 		{ "BoomBox/glTF/BoomBox.gltf",

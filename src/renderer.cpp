@@ -83,7 +83,7 @@ namespace wgfx
 			, height{ window.height }
 			, clearColor{ desc.clearColor }
 		{
-			const auto& queues{ context.queues() };
+			const auto& queues = context.queues();
 			WCORE_INFO(
 				"Vulkan context created (api: {}, device: {}, "
 				"graphics queue: {}, present queue: {}, validation: {}, "

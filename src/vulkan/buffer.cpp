@@ -178,10 +178,8 @@ namespace wgfx::vulkan
 		const VkDevice device{ allocator.device() };
 
 		const VkCommandPoolCreateInfo poolInfo{
-			VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-			nullptr,
-			VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
-			queueFamily };
+			VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr,
+			VK_COMMAND_POOL_CREATE_TRANSIENT_BIT, queueFamily };
 
 		CommandPoolGuard guard{ device, VK_NULL_HANDLE };
 		VkResult result{ vkCreateCommandPool(
@@ -200,10 +198,8 @@ namespace wgfx::vulkan
 			fail(result, "vkAllocateCommandBuffers (staging)");
 
 		const VkCommandBufferBeginInfo begin{
-			VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-			nullptr,
-			VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-			nullptr };
+			VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr,
+			VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr };
 
 		result = vkBeginCommandBuffer(cmd, &begin);
 		if (result != VK_SUCCESS)

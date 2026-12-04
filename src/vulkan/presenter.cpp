@@ -184,19 +184,19 @@ namespace wgfx::vulkan
 
 		const auto create = [&context](Texture& texture,
 			const u8* pixels, TextureFormat format)
-		{
-			TextureDesc desc;
-			desc.width = 1;
-			desc.height = 1;
-			desc.pixels = { pixels, 4 };
-			desc.format = format;
-			desc.generateMips = false;
+			{
+				TextureDesc desc;
+				desc.width = 1;
+				desc.height = 1;
+				desc.pixels = { pixels, 4 };
+				desc.format = format;
+				desc.generateMips = false;
 
-			texture.create(context.allocator(),
-				context.graphics_queue(),
-				context.queues().graphics.value_or(0),
-				desc);
-		};
+				texture.create(context.allocator(),
+					context.graphics_queue(),
+					context.queues().graphics.value_or(0),
+					desc);
+			};
 
 		create(mDefaultTexture, white, TextureFormat::RGBA8Srgb);
 		create(mDefaultNormalTexture, flatNormal,
@@ -278,7 +278,7 @@ namespace wgfx::vulkan
 		return set;
 	}
 
-	void Presenter::destroy_material_set(VkDescriptorSet set) noexcept
+	void Presenter::destroy_material_set(VkDescriptorSet set) const noexcept
 	{
 		if (set == VK_NULL_HANDLE || mMaterialPool == VK_NULL_HANDLE)
 			return;
@@ -572,10 +572,11 @@ namespace wgfx::vulkan
 
 		return mObjectUniformBuffers[frame].flush(0,
 			static_cast<VkDeviceSize>(drawIndex) *
-				mObjectUniformStride);
+			mObjectUniformStride);
 	}
 
-	void Presenter::record(unsigned frame, const Swapchain& swapchain,
+	void Presenter::record(
+		unsigned frame, const Swapchain& swapchain,
 		unsigned imageIndex, VkClearColorValue clearColor,
 		std::span<const DrawItem> draws) noexcept
 	{
@@ -626,9 +627,9 @@ namespace wgfx::vulkan
 
 		vkCmdPipelineBarrier(cmd,
 			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
-				VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+			VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
 			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
-				VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+			VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
 			0, 0, nullptr, 0, nullptr, 1, &toDepth);
 
 		VkClearValue clear{};

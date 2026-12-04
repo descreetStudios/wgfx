@@ -5,8 +5,8 @@
 
 namespace wgfx::vulkan
 {
-	Mesh::Mesh(const Allocator& allocator, VkQueue queue,
-		unsigned queueFamily,
+	Mesh::Mesh(const Allocator& allocator,
+		VkQueue queue, unsigned queueFamily,
 		std::span<const wgfx::Vertex> vertices,
 		std::span<const u32> indices)
 	{

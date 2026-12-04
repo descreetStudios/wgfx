@@ -5,6 +5,8 @@
 #include <cstring>
 #include <vector>
 
+#include <wcore/types.hpp>
+
 #include "allocator.hpp"
 #include "buffer.hpp"
 #include "common.hpp"
@@ -245,16 +247,16 @@ namespace wgfx::vulkan
 					blit.srcSubresource.baseArrayLayer = layer;
 					blit.srcSubresource.layerCount = 1;
 					blit.srcOffsets[1] = {
-						static_cast<int32_t>(mipWidth),
-						static_cast<int32_t>(mipHeight), 1 };
+						static_cast<i32>(mipWidth),
+						static_cast<i32>(mipHeight), 1 };
 					blit.dstSubresource.aspectMask =
 						VK_IMAGE_ASPECT_COLOR_BIT;
 					blit.dstSubresource.mipLevel = level;
 					blit.dstSubresource.baseArrayLayer = layer;
 					blit.dstSubresource.layerCount = 1;
 					blit.dstOffsets[1] = {
-						static_cast<int32_t>(nextWidth),
-						static_cast<int32_t>(nextHeight), 1 };
+						static_cast<i32>(nextWidth),
+						static_cast<i32>(nextHeight), 1 };
 
 					vkCmdBlitImage(cmd, image,
 						VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -463,8 +465,8 @@ namespace wgfx::vulkan
 				to_vk_filter(desc.sampler.minFilter);
 			samplerInfo.mipmapMode =
 				desc.sampler.minFilter == TextureFilter::Linear
-					? VK_SAMPLER_MIPMAP_MODE_LINEAR
-					: VK_SAMPLER_MIPMAP_MODE_NEAREST;
+				? VK_SAMPLER_MIPMAP_MODE_LINEAR
+				: VK_SAMPLER_MIPMAP_MODE_NEAREST;
 			samplerInfo.addressModeU =
 				to_address_mode(desc.sampler.wrapU);
 			samplerInfo.addressModeV =
