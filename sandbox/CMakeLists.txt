@@ -21,7 +21,7 @@ FetchContent_MakeAvailable(cgltf)
 # stb (stb_image)
 FetchContent_Declare(stb
 	GIT_REPOSITORY https://github.com/nothings/stb.git
-	GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
+	GIT_TAG f6021840fdbf09260046eb4b67b53cc7c644869a)
 
 FetchContent_MakeAvailable(stb)
 

@@ -32,7 +32,8 @@ namespace wgfx::vulkan
 		glm::mat4 model{ 1.0f };
 		glm::mat4 normalMatrix{ 1.0f };
 		glm::vec4 baseColor{ 1.0f };
-		glm::vec4 materialParams{ 0.0f, 1.0f, 0.0f, 0.0f };
+		glm::vec4 materialParams{ 0.0f, 1.0f, 1.0f, 1.0f };
+		glm::vec4 emissiveFactor{ 0.0f };
 	};
 
 	static_assert(sizeof(FrameUniforms) % 16 == 0);

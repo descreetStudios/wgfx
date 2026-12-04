@@ -20,9 +20,14 @@ layout(set = 1, binding = 0) uniform Object
 	mat4 normalMatrix;
 	vec4 baseColor;
 	vec4 materialParams;
+	vec4 emissiveFactor;
 } object;
 
 layout(set = 2, binding = 0) uniform sampler2D baseColorTexture;
+layout(set = 2, binding = 1) uniform sampler2D metallicRoughnessTexture;
+layout(set = 2, binding = 2) uniform sampler2D normalTexture;
+layout(set = 2, binding = 3) uniform sampler2D occlusionTexture;
+layout(set = 2, binding = 4) uniform sampler2D emissiveTexture;
 
 layout(location = 0) out vec4 FragColor;
 
@@ -92,14 +97,23 @@ mat3 build_tbn(vec3 n)
 void main()
 {
 	const vec3 geometricNormal = normalize(vNormal);
-	const vec3 n = normalize(build_tbn(geometricNormal) *
-		vec3(0.0, 0.0, 1.0));
+	const mat3 tbn = build_tbn(geometricNormal);
+	const vec3 sampledNormal =
+		texture(normalTexture, vUv).xyz * 2.0 - 1.0;
+	const vec3 n = normalize(tbn * vec3(
+		sampledNormal.xy * object.materialParams.z, sampledNormal.z));
 	const vec3 v = normalize(frame.cameraPosition.xyz - vWorldPosition);
 
 	const vec3 albedo =
 		object.baseColor.rgb * texture(baseColorTexture, vUv).rgb;
-	const float metallic = clamp(object.materialParams.x, 0.0, 1.0);
-	const float roughness = clamp(object.materialParams.y, 0.04, 1.0);
+	const vec3 metallicRoughness =
+		texture(metallicRoughnessTexture, vUv).rgb;
+	const float metallic = clamp(
+		metallicRoughness.b * object.materialParams.x, 0.0, 1.0);
+	const float roughness = clamp(
+		metallicRoughness.g * object.materialParams.y, 0.04, 1.0);
+	const float occlusion = mix(1.0,
+		texture(occlusionTexture, vUv).r, object.materialParams.w);
 
 	const vec3 f0 = mix(vec3(0.04), albedo, metallic);
 
@@ -131,6 +145,8 @@ void main()
 		radianceOut += (diffuse + specular) * radiance * nDotL;
 	}
 
-	const vec3 ambient = albedo * 0.15;
-	FragColor = vec4(ambient + radianceOut, 1.0);
+	const vec3 ambient = albedo * 0.15 * occlusion;
+	const vec3 emissive = texture(emissiveTexture, vUv).rgb *
+		object.emissiveFactor.rgb;
+	FragColor = vec4(ambient + radianceOut + emissive, 1.0);
 }

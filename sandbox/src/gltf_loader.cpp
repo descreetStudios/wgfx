@@ -131,13 +131,6 @@ namespace
 				desc.metallic = pbr.metallic_factor;
 				desc.roughness = pbr.roughness_factor;
 
-				// The renderer samples only the base color texture, so a
-				// material driven by a metallic-roughness map (metallic
-				// defaults to 1) would shade almost black. Use a dielectric
-				// response so the base color stays visible.
-				if (pbr.metallic_roughness_texture.texture != nullptr)
-					desc.metallic = 0.0f;
-
 				assign_texture(pbr.base_color_texture,
 					desc.baseColorTexture);
 				assign_texture(pbr.metallic_roughness_texture,

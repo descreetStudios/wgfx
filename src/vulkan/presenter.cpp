@@ -28,7 +28,10 @@ namespace wgfx::vulkan
 				packed.materialParams = glm::vec4{
 					material->metallic,
 					material->roughness,
-					0.0f, 0.0f };
+					material->normalScale,
+					material->occlusionStrength };
+				packed.emissiveFactor = glm::vec4{
+					material->emissiveFactor, 0.0f };
 			}
 
 			return packed;

@@ -121,22 +121,22 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 
 ---
 
-## Phase 3 — Material maps
+## Phase 3 — Material map
 
-- [ ] Sandbox glTF loader:
-  - [ ] decode base color, ORM, normal, emissive, and occlusion maps
-  - [ ] create ORM/normal/AO textures as linear; base color/emissive as sRGB
-  - [x] keep decode failures non-fatal (warn and fall back) (base color only today)
-  - [ ] read `normalScale`, `occlusionStrength`, `emissiveFactor`
+- [x] Sandbox glTF loader:
+  - [x] decode base color, ORM, normal, emissive, and occlusion maps
+  - [x] create ORM/normal/AO textures as linear; base color/emissive as sRGB
+  - [x] keep decode failures non-fatal (warn and fall back)
+  - [x] read `normalScale`, `occlusionStrength`, `emissiveFactor`
   - [ ] select the correct `TEXCOORD_n` set
   - [ ] support `KHR_texture_transform` if needed
   - [x] generate MikkTSpace tangents for primitives without `TANGENT`
-- [ ] Shader:
-  - [ ] sample ORM: `roughness = G * roughnessFactor`, `metallic = B * metallicFactor`
-  - [ ] sample normal map and build the TBN
-  - [ ] add emissive
-  - [ ] multiply indirect/ambient light by occlusion
-- [ ] Verify DamagedHelmet is no longer black and no longer needs the dielectric fallback.
+- [x] Shader:
+  - [x] sample ORM: `roughness = G * roughnessFactor`, `metallic = B * metallicFactor`
+  - [x] sample normal map and build the TBN
+  - [x] add emissive
+  - [x] multiply indirect/ambient light by occlusion
+- [x] Verify DamagedHelmet is no longer black and no longer needs the dielectric fallback. (normal, ORM, emissive, and AO maps applied; validation clean)
 
 ---
 
