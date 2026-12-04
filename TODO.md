@@ -118,7 +118,7 @@ Order matters: PBR and the texture/material plumbing should land before ORM maps
 - [x] Keep linear-space lighting; base color and emissive textures are sRGB, ORM/normal/AO are linear.
 - [x] Add a cheap ambient term so metals are not black before IBL exists. (constant ambient; hemisphere can come with IBL)
 - [x] Add exposure/tonemapping only when HDR/IBL lands; until then output linear values to the sRGB swapchain. (no HDR/tonemap yet)
-- [ ] Validate with DamagedHelmet, ABeautifulGame, BoomBox, and DragonAttenuation.
+- [x] Validate with DamagedHelmet, ABeautifulGame, BoomBox, and DragonAttenuation.
 - [x] Confirm the sandbox still runs with validation enabled. (DragonAttenuation, validation clean)
 
 ---
