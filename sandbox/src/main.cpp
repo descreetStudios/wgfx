@@ -1,9 +1,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <wcore/log.hpp>
@@ -26,7 +28,7 @@ namespace
 	struct AppState
 	{
 		wgfx::Renderer* renderer{ nullptr };
-		float fov{ 60.0f };
+		float fov{ 40.0f };
 		bool mouseLocked{ true };
 		bool resetMouse{ false };
 	};
@@ -158,13 +160,41 @@ int main()
 	const std::filesystem::path ModelsPath{
 		"../../../sandbox/res/models/" };
 
-	const std::filesystem::path ScenePath{
-		ModelsPath / "ABeautifulGame/glTF/ABeautifulGame.gltf" };
+	struct ModelSpec
+	{
+		const char* path;
+		glm::vec3 position;
+	};
+
+	const std::array<ModelSpec, 5> modelSpecs{ {
+		{ "GuitarBackpack/glTF/GuitarBackpack.gltf",
+			{ -2.9f, 0.0f, -1.4f } },
+		{ "DragonAttenuation/glTF/DragonAttenuation.gltf",
+			{ 0.0f, 0.0f, -1.4f } },
+		{ "ABeautifulGame/glTF/ABeautifulGame.gltf",
+			{ 2.9f, 0.0f, -1.4f } },
+		{ "DamagedHelmet/glTF/DamagedHelmet.gltf",
+			{ -1.5f, 0.0f, 1.4f } },
+		{ "BoomBox/glTF/BoomBox.gltf",
+			{ 1.5f, 0.0f, 1.4f } } } };
 
 	Node root;
 	try
 	{
-		root = load_gltf(*renderer, ScenePath.string());
+		for (const ModelSpec& spec : modelSpecs)
+		{
+			const std::filesystem::path modelPath{
+				ModelsPath / spec.path };
+
+			Node model{ load_gltf(*renderer, modelPath.string(),
+				DefaultModelSize, true) };
+
+			Node placement;
+			placement.local = glm::translate(
+				glm::mat4{ 1.0f }, spec.position);
+			placement.children.push_back(std::move(model));
+			root.children.push_back(std::move(placement));
+		}
 	}
 	catch (const std::exception& ex)
 	{
@@ -178,10 +208,16 @@ int main()
 
 	std::vector<wgfx::RenderItem> items;
 
+	{
+		std::vector<wgfx::RenderItem> all;
+		collect_render_items(root, glm::mat4{ 1.0f }, all);
+		WCORE_INFO("scene has {} render items", all.size());
+	}
+
 	// Camera //
-	glm::vec3 cameraPosition{ 0.0f, 2.5f, 7.0f };
+	glm::vec3 cameraPosition{ 0.0f, 2.6f, 9.0f };
 	float yaw{ -90.0f };
-	float pitch{ -15.0f };
+	float pitch{ -16.0f };
 
 	float lastTime{ static_cast<float>(glfwGetTime()) };
 	double lastX{ 0.0 };

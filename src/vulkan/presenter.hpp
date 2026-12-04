@@ -73,7 +73,7 @@ namespace wgfx::vulkan
 	{
 	public:
 		static constexpr unsigned FramesInFlight{ 3 };
-		static constexpr unsigned MaxDraws{ 64 };
+		static constexpr unsigned MaxDraws{ 4096 };
 		static constexpr unsigned MaxMaterials{ 128 };
 
 		Presenter() = default;

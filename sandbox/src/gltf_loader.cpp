@@ -1,6 +1,9 @@
 #include "gltf_loader.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -10,6 +13,7 @@
 #include <wcore/log.hpp>
 
 #include <cgltf.h>
+#include <glm/gtc/matrix_transform.hpp>
 #include <stb_image.h>
 
 #include "mikktspace/mikktspace.h"
@@ -33,6 +37,71 @@ namespace
 		return slash == std::string::npos
 			? std::string{}
 			: path.substr(0, slash + 1);
+	}
+
+	struct Aabb
+	{
+		glm::vec3 min{ std::numeric_limits<float>::max() };
+		glm::vec3 max{ std::numeric_limits<float>::lowest() };
+		bool valid{ false };
+
+		void extend(const glm::vec3& point)
+		{
+			min = glm::min(min, point);
+			max = glm::max(max, point);
+			valid = true;
+		}
+
+		void extend_transformed(const glm::vec3& localMin,
+			const glm::vec3& localMax, const glm::mat4& transform)
+		{
+			for (int i{ 0 }; i < 8; ++i)
+			{
+				const glm::vec3 corner{
+					(i & 1) != 0 ? localMax.x : localMin.x,
+					(i & 2) != 0 ? localMax.y : localMin.y,
+					(i & 4) != 0 ? localMax.z : localMin.z };
+
+				extend(glm::vec3{ transform * glm::vec4{ corner, 1.0f } });
+			}
+		}
+	};
+
+	bool primitive_bounds(const cgltf_primitive& primitive,
+		glm::vec3& outMin, glm::vec3& outMax)
+	{
+		const cgltf_accessor* positions{ cgltf_find_accessor(
+			&primitive, cgltf_attribute_type_position, 0) };
+		if (positions == nullptr || positions->count == 0)
+			return false;
+
+		if (positions->has_min && positions->has_max)
+		{
+			outMin = { positions->min[0], positions->min[1],
+				positions->min[2] };
+			outMax = { positions->max[0], positions->max[1],
+				positions->max[2] };
+			return true;
+		}
+
+		outMin = glm::vec3{ std::numeric_limits<float>::max() };
+		outMax = glm::vec3{ std::numeric_limits<float>::lowest() };
+
+		for (cgltf_size i{ 0 }; i < positions->count; ++i)
+		{
+			glm::vec3 position{ 0.0f };
+			if (!cgltf_accessor_read_float(positions, i,
+				&position.x, 3))
+			{
+				continue;
+			}
+
+			outMin = glm::min(outMin, position);
+			outMax = glm::max(outMax, position);
+		}
+
+		return outMin.x <= outMax.x && outMin.y <= outMax.y &&
+			outMin.z <= outMax.z;
 	}
 
 	std::string image_label(const cgltf_image& image)
@@ -358,15 +427,18 @@ namespace
 	}
 
 	Node build_node(const cgltf_data& data,
-		const cgltf_node& source,
+		const cgltf_node& source, const glm::mat4& parentWorld,
 		const std::vector<std::vector<wgfx::MeshHandle>>& meshes,
-		const std::vector<wgfx::MaterialHandle>& materials)
+		const std::vector<wgfx::MaterialHandle>& materials,
+		Aabb& bounds)
 	{
 		Node node;
 
 		cgltf_float transform[16]{};
 		cgltf_node_transform_local(&source, transform);
 		std::memcpy(&node.local, transform, sizeof(transform));
+
+		const glm::mat4 world{ parentWorld * node.local };
 
 		if (source.mesh != nullptr)
 		{
@@ -381,6 +453,15 @@ namespace
 					meshes[meshIndex][i] };
 				if (!handle)
 					continue;
+
+				glm::vec3 localMin{ 0.0f };
+				glm::vec3 localMax{ 0.0f };
+				if (primitive_bounds(mesh.primitives[i],
+					localMin, localMax))
+				{
+					bounds.extend_transformed(
+						localMin, localMax, world);
+				}
 
 				Node primitive;
 				primitive.mesh = handle;
@@ -404,14 +485,16 @@ namespace
 			i < source.children_count; ++i)
 		{
 			node.children.push_back(build_node(data,
-				*source.children[i], meshes, materials));
+				*source.children[i], world, meshes, materials,
+				bounds));
 		}
 
 		return node;
 	}
 } // namespace
 
-Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
+Node load_gltf(wgfx::Renderer& renderer, std::string_view path,
+	float targetSize, bool center)
 {
 	const std::string filePath{ path };
 	const cgltf_options options{};
@@ -498,6 +581,7 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 		create_meshes(renderer, data) };
 
 	Node root;
+	Aabb bounds;
 	const cgltf_scene* scene{ data.scene != nullptr
 		? data.scene
 		: (data.scenes_count > 0 ? &data.scenes[0] : nullptr) };
@@ -507,7 +591,8 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 		for (cgltf_size i{ 0 }; i < scene->nodes_count; ++i)
 		{
 			root.children.push_back(build_node(data,
-				*scene->nodes[i], meshes, materials));
+				*scene->nodes[i], glm::mat4{ 1.0f }, meshes,
+				materials, bounds));
 		}
 	}
 	else
@@ -517,9 +602,50 @@ Node load_gltf(wgfx::Renderer& renderer, std::string_view path)
 			if (data.nodes[i].parent == nullptr)
 			{
 				root.children.push_back(build_node(data,
-					data.nodes[i], meshes, materials));
+					data.nodes[i], glm::mat4{ 1.0f }, meshes,
+					materials, bounds));
 			}
 		}
+	}
+
+	float scale{ 1.0f };
+	if (targetSize > 0.0f && bounds.valid)
+	{
+		const glm::vec3 size{ bounds.max - bounds.min };
+		const float extent{
+			std::max({ size.x, size.y, size.z }) };
+
+		if (std::isfinite(extent) && extent > 0.0f)
+		{
+			scale = targetSize / extent;
+
+			WCORE_INFO(
+				"normalized glTF scale by {:.4f} "
+				"(extent {:.4f} -> {:.4f})",
+				scale, extent, targetSize);
+		}
+		else
+		{
+			WCORE_WARN(
+				"skipping glTF scale normalization for "
+				"'{}': invalid bounds", filePath);
+		}
+	}
+
+	if (bounds.valid && (scale != 1.0f || center))
+	{
+		glm::mat4 transform{ glm::scale(
+			glm::mat4{ 1.0f }, glm::vec3{ scale }) };
+
+		if (center)
+		{
+			const glm::vec3 centerPoint{
+				(bounds.min + bounds.max) * 0.5f };
+			transform = glm::translate(glm::mat4{ 1.0f },
+				-centerPoint * scale) * transform;
+		}
+
+		root.local = transform;
 	}
 
 	WCORE_INFO(
