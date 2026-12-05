@@ -1,9 +1,12 @@
 #include "presenter.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <string>
 
 #include <wcore/log.hpp>
 #include <wcore/types.hpp>
@@ -36,6 +39,246 @@ namespace wgfx::vulkan
 
 			return packed;
 		}
+
+		using TraceClock = std::chrono::steady_clock;
+
+		constexpr u64 WaitForPresentTimeout{ 100'000'000ull };
+
+		const char* environment_value(const char* name) noexcept
+		{
+#if defined(_MSC_VER)
+			static char buffer[64]{};
+			size_t length{ 0 };
+			if (getenv_s(&length, buffer, sizeof(buffer),
+				name) != 0 || length == 0)
+			{
+				return nullptr;
+			}
+
+			return buffer;
+#else
+			return std::getenv(name);
+#endif
+		}
+
+		double milliseconds(TraceClock::duration duration) noexcept
+		{
+			return std::chrono::duration<double, std::milli>(
+				duration).count();
+		}
+
+		struct Segment
+		{
+			double sum{ 0.0 };
+			double min{ 1e9 };
+			double max{ 0.0 };
+
+			void add(double value) noexcept
+			{
+				sum += value;
+				min = std::min(min, value);
+				max = std::max(max, value);
+			}
+
+			double average(double count) const noexcept
+			{
+				return count > 0.0 ? sum / count : 0.0;
+			}
+
+			void reset() noexcept
+			{
+				sum = 0.0;
+				min = 1e9;
+				max = 0.0;
+			}
+		};
+
+		struct PresentTrace
+		{
+			bool enabled{ false };
+			bool initialised{ false };
+
+			TraceClock::time_point windowStart{};
+			TraceClock::time_point lastFrameStart{};
+			TraceClock::time_point lastPresentEnd{};
+			bool hasLastFrame{ false };
+			bool hasLastPresent{ false };
+
+			u64 frames{ 0 };
+			u64 duplicates{ 0 };
+			u64 earlyRecycles{ 0 };
+			u64 fastFrames{ 0 };
+			u64 slowFrames{ 0 };
+			int lastImage{ -1 };
+
+			std::array<u64, 16> imagePresentIds{};
+
+			Segment fence;
+			Segment prepare;
+			Segment acquire;
+			Segment submit;
+			Segment present;
+			Segment gap;
+			Segment loop;
+
+			std::array<int, 120> sequence{};
+			unsigned sequenceHead{ 0 };
+			unsigned sequenceCount{ 0 };
+
+			void init()
+			{
+				if (initialised)
+					return;
+
+				initialised = true;
+				const char* value{ environment_value(
+					"WGFX_PRESENT_TRACE") };
+				enabled = value != nullptr && value[0] != '\0' &&
+					value[0] != '0';
+
+				if (enabled)
+					WCORE_INFO("[present trace] enabled");
+
+				windowStart = TraceClock::now();
+			}
+
+			void record(int image, bool paced,
+				u64 presentId, u64 completedPresentId,
+				TraceClock::time_point frameStart,
+				TraceClock::time_point fenceEnd,
+				TraceClock::time_point acquireStart,
+				TraceClock::time_point acquireEnd,
+				TraceClock::time_point presentStart,
+				TraceClock::time_point presentEnd)
+			{
+				if (!enabled)
+					return;
+
+				if (presentId <= 1)
+					imagePresentIds.fill(0);
+
+				const size_t imageSlot{
+					static_cast<size_t>(image) };
+				if (image >= 0 &&
+					imageSlot < imagePresentIds.size())
+				{
+					if (paced &&
+						imagePresentIds[imageSlot] >
+						completedPresentId)
+					{
+						++earlyRecycles;
+					}
+
+					imagePresentIds[imageSlot] = presentId;
+				}
+
+				const double loopMs{ hasLastFrame
+					? milliseconds(frameStart - lastFrameStart)
+					: 0.0 };
+				const double gapMs{ hasLastPresent
+					? milliseconds(frameStart - lastPresentEnd)
+					: 0.0 };
+
+				fence.add(milliseconds(fenceEnd - frameStart));
+				prepare.add(milliseconds(acquireStart - fenceEnd));
+				acquire.add(milliseconds(acquireEnd - acquireStart));
+				submit.add(milliseconds(presentStart - acquireEnd));
+				present.add(milliseconds(presentEnd - presentStart));
+				gap.add(gapMs);
+				loop.add(loopMs);
+
+				lastFrameStart = frameStart;
+				hasLastFrame = true;
+				lastPresentEnd = presentEnd;
+				hasLastPresent = true;
+
+				if (lastImage >= 0 && image == lastImage)
+					++duplicates;
+				lastImage = image;
+
+				sequence[sequenceHead] = image;
+				sequenceHead = (sequenceHead + 1) %
+					static_cast<unsigned>(sequence.size());
+				if (sequenceCount < sequence.size())
+					++sequenceCount;
+
+				++frames;
+				if (loopMs < 10.0)
+					++fastFrames;
+				else if (loopMs > 20.0)
+					++slowFrames;
+
+				const TraceClock::time_point now{ TraceClock::now() };
+				if (now - windowStart < std::chrono::seconds(1))
+					return;
+
+				const double elapsed{
+					std::chrono::duration<double>(now - windowStart)
+						.count() };
+				const double fps{ elapsed > 0.0
+					? static_cast<double>(frames) / elapsed
+					: 0.0 };
+
+				const unsigned count{
+					std::min<unsigned>(sequenceCount, 60) };
+				const unsigned size{
+					static_cast<unsigned>(sequence.size()) };
+				const unsigned begin{
+					(sequenceHead + size - count) % size };
+
+				std::string recent;
+				recent.reserve(count);
+				for (unsigned i{ 0 }; i < count; ++i)
+				{
+					const int index{ sequence[(begin + i) % size] };
+					recent += static_cast<char>('0' + index);
+				}
+
+				const double frameCount{
+					static_cast<double>(frames) };
+
+				WCORE_INFO(
+					"[present trace] fps={:.1f} wait={} dup={} early={} "
+					"fast={} slow={} "
+					"loop(avg={:.2f} min={:.2f} max={:.2f}) "
+					"fence(avg={:.2f} max={:.2f}) "
+					"prep(avg={:.2f} max={:.2f}) "
+					"acq(avg={:.2f} max={:.2f}) "
+					"submit(avg={:.2f} max={:.2f}) "
+					"present(avg={:.2f} max={:.2f}) "
+					"gap(avg={:.2f} max={:.2f}) seq={}",
+					fps, paced, duplicates, earlyRecycles,
+					fastFrames, slowFrames,
+					loop.average(frameCount), loop.min, loop.max,
+					fence.average(frameCount), fence.max,
+					prepare.average(frameCount), prepare.max,
+					acquire.average(frameCount), acquire.max,
+					submit.average(frameCount), submit.max,
+					present.average(frameCount), present.max,
+					gap.average(frameCount), gap.max, recent);
+
+				frames = 0;
+				duplicates = 0;
+				earlyRecycles = 0;
+				fastFrames = 0;
+				slowFrames = 0;
+				lastImage = -1;
+				fence.reset();
+				prepare.reset();
+				acquire.reset();
+				submit.reset();
+				present.reset();
+				gap.reset();
+				loop.reset();
+				windowStart = now;
+			}
+		};
+
+		PresentTrace& present_trace()
+		{
+			static PresentTrace trace;
+			return trace;
+		}
 	} // namespace
 
 	Presenter::Presenter(const Context& context)
@@ -54,6 +297,7 @@ namespace wgfx::vulkan
 		mGraphics = context.graphics_queue();
 		mPresent = context.present_queue();
 		mGraphicsFamily = context.queues().graphics.value_or(0);
+		mWaitForPresent = context.wait_for_present();
 
 		if (mDevice == VK_NULL_HANDLE || mGraphics == VK_NULL_HANDLE)
 			return;
@@ -89,6 +333,7 @@ namespace wgfx::vulkan
 			mDepthFormat, mFrameSetLayout, mObjectSetLayout,
 			mMaterialSetLayout);
 		create_render_finished_semaphores(swapchain.image_count());
+		mImagePresentIds.assign(swapchain.image_count(), 0);
 	}
 
 	void Presenter::create_set_layouts()
@@ -516,6 +761,8 @@ namespace wgfx::vulkan
 		if (context.has_swapchain())
 			create_swapchain_resources(context);
 
+		mPresentId = 1;
+		mCompletedPresentId = 0;
 		mFrame = 0;
 		mNeedsRecreate = false;
 	}
@@ -764,6 +1011,10 @@ namespace wgfx::vulkan
 
 		const Swapchain& swapchain{ context.swapchain() };
 
+		PresentTrace& trace{ present_trace() };
+		trace.init();
+		const TraceClock::time_point frameStart{ TraceClock::now() };
+
 		const unsigned frame{ mFrame };
 		const VkFence fence{ mInFlight[frame] };
 
@@ -776,6 +1027,16 @@ namespace wgfx::vulkan
 			return;
 		}
 
+		const TraceClock::time_point fenceEnd{ TraceClock::now() };
+
+		static const bool presentWaitDisabled{
+			environment_value("WGFX_DISABLE_PRESENT_WAIT") != nullptr };
+		const VkPresentModeKHR presentMode{ swapchain.present_mode() };
+		const bool waitForPresent{
+			mWaitForPresent != nullptr && !presentWaitDisabled &&
+			(presentMode == VK_PRESENT_MODE_FIFO_KHR ||
+				presentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR) };
+
 		if (!update_uniforms(frame, frameUniforms, draws))
 		{
 			WCORE_ERROR("failed to upload frame uniforms");
@@ -783,10 +1044,12 @@ namespace wgfx::vulkan
 		}
 
 		u32 imageIndex{ 0 };
+		const TraceClock::time_point acquireStart{ TraceClock::now() };
 		result = vkAcquireNextImageKHR(mDevice,
 			swapchain.handle(),
 			std::numeric_limits<u64>::max(),
 			mImageAvailable[frame], VK_NULL_HANDLE, &imageIndex);
+		const TraceClock::time_point acquireEnd{ TraceClock::now() };
 
 		if (result == VK_ERROR_OUT_OF_DATE_KHR ||
 			result == VK_ERROR_SURFACE_LOST_KHR)
@@ -811,6 +1074,32 @@ namespace wgfx::vulkan
 			report(VK_ERROR_OUT_OF_DATE_KHR);
 			return;
 		}
+
+		if (waitForPresent &&
+			static_cast<size_t>(imageIndex) < mImagePresentIds.size())
+		{
+			const u64 imagePresentId{
+				mImagePresentIds[imageIndex] };
+			if (imagePresentId > mCompletedPresentId)
+			{
+				const VkResult waitResult{ mWaitForPresent(
+					mDevice, swapchain.handle(), imagePresentId,
+					WaitForPresentTimeout) };
+				if (waitResult == VK_SUCCESS ||
+					waitResult == VK_SUBOPTIMAL_KHR)
+				{
+					mCompletedPresentId = imagePresentId;
+				}
+				else if (waitResult ==
+					VK_ERROR_OUT_OF_DATE_KHR ||
+					waitResult == VK_ERROR_SURFACE_LOST_KHR)
+				{
+					mNeedsRecreate = true;
+				}
+			}
+		}
+
+		const u64 completedAtAcquire{ mCompletedPresentId };
 
 		VkClearColorValue clear{};
 		clear.float32[0] = clearColor.r;
@@ -859,12 +1148,43 @@ namespace wgfx::vulkan
 		present.pSwapchains = &handle;
 		present.pImageIndices = &imageIndex;
 
+		const u64 presentId{ mPresentId };
+		VkPresentIdKHR presentIdInfo{
+			VK_STRUCTURE_TYPE_PRESENT_ID_KHR };
+
+		if (waitForPresent)
+		{
+			presentIdInfo.swapchainCount = 1;
+			presentIdInfo.pPresentIds = &presentId;
+			present.pNext = &presentIdInfo;
+		}
+
+		const TraceClock::time_point presentStart{ TraceClock::now() };
 		result = vkQueuePresentKHR(mPresent, &present);
+		const TraceClock::time_point presentEnd{ TraceClock::now() };
+
+		if (waitForPresent &&
+			(result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR))
+		{
+			if (static_cast<size_t>(imageIndex) <
+				mImagePresentIds.size())
+			{
+				mImagePresentIds[imageIndex] = presentId;
+			}
+
+			++mPresentId;
+		}
+
 		if (result != VK_SUCCESS)
 			mNeedsRecreate = true;
 
 		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
 			mFrame = (frame + 1) % FramesInFlight;
+
+		trace.record(static_cast<int>(imageIndex), waitForPresent,
+			presentId, completedAtAcquire,
+			frameStart, fenceEnd, acquireStart, acquireEnd,
+			presentStart, presentEnd);
 
 		report(result);
 	}

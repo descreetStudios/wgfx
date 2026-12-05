@@ -319,6 +319,7 @@ namespace wgfx::vulkan
 		mSwapchain = swapchain;
 		mFormat = surfaceFormat.format;
 		mColorSpace = surfaceFormat.colorSpace;
+		mPresentMode = presentMode;
 		mExtent = extent;
 		mImages = std::move(images);
 		mImageViews = std::move(views);
@@ -349,6 +350,7 @@ namespace wgfx::vulkan
 		mSwapchain = VK_NULL_HANDLE;
 		mFormat = VK_FORMAT_UNDEFINED;
 		mColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+		mPresentMode = VK_PRESENT_MODE_FIFO_KHR;
 		mExtent = {};
 		mImages.clear();
 		mImageViews.clear();

@@ -80,6 +80,8 @@ namespace wgfx::vulkan
 			return mSwapchainExtension;
 		}
 
+		bool supports_extension(std::string_view name) const noexcept;
+
 		std::string_view name() const noexcept
 		{
 			return mProperties.deviceName;

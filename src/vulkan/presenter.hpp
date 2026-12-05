@@ -6,6 +6,8 @@
 
 #include <glm/glm.hpp>
 
+#include <wcore/types.hpp>
+
 #include <wgfx/frame.hpp>
 
 #include "buffer.hpp"
@@ -199,6 +201,11 @@ namespace wgfx::vulkan
 		std::array<VkSemaphore, FramesInFlight> mImageAvailable{};
 		std::vector<VkSemaphore> mRenderFinished;
 		std::array<VkFence, FramesInFlight> mInFlight{};
+
+		PFN_vkWaitForPresentKHR mWaitForPresent{ nullptr };
+		u64 mPresentId{ 1 };
+		u64 mCompletedPresentId{ 0 };
+		std::vector<u64> mImagePresentIds;
 
 		unsigned mFrame{ 0 };
 		bool mNeedsRecreate{ false };

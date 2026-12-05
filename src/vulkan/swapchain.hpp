@@ -44,6 +44,7 @@ namespace wgfx::vulkan
 		VkSwapchainKHR handle() const noexcept { return mSwapchain; }
 		VkFormat format() const noexcept { return mFormat; }
 		VkColorSpaceKHR color_space() const noexcept { return mColorSpace; }
+		VkPresentModeKHR present_mode() const noexcept { return mPresentMode; }
 		VkExtent2D extent() const noexcept { return mExtent; }
 		unsigned width() const noexcept { return mExtent.width; }
 		unsigned height() const noexcept { return mExtent.height; }
@@ -85,6 +86,7 @@ namespace wgfx::vulkan
 		VkFormat mFormat{ VK_FORMAT_UNDEFINED };
 		VkColorSpaceKHR mColorSpace{
 			VK_COLOR_SPACE_SRGB_NONLINEAR_KHR };
+		VkPresentModeKHR mPresentMode{ VK_PRESENT_MODE_FIFO_KHR };
 		VkExtent2D mExtent{};
 		std::vector<VkImage> mImages;
 		std::vector<VkImageView> mImageViews;

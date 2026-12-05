@@ -27,11 +27,17 @@ namespace wgfx::vulkan
 			return mPresentQueue != VK_NULL_HANDLE;
 		}
 
+		PFN_vkWaitForPresentKHR wait_for_present() const noexcept
+		{
+			return mWaitForPresent;
+		}
+
 		void wait_idle() const;
 
 	private:
 		VkDevice mDevice{ VK_NULL_HANDLE };
 		VkQueue mGraphicsQueue{ VK_NULL_HANDLE };
 		VkQueue mPresentQueue{ VK_NULL_HANDLE };
+		PFN_vkWaitForPresentKHR mWaitForPresent{ nullptr };
 	};
 } // namespace wgfx::vulkan

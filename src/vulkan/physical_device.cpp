@@ -291,4 +291,11 @@ namespace wgfx::vulkan
 			mProperties.limits.maxImageArrayLayers,
 			mProperties.limits.maxMemoryAllocationCount);
 	}
+
+	bool PhysicalDevice::supports_extension(
+		std::string_view name) const noexcept
+	{
+		return mDevice != VK_NULL_HANDLE &&
+			has_extension(mDevice, name);
+	}
 } // namespace wgfx::vulkan

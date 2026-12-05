@@ -47,6 +47,10 @@ namespace wgfx::vulkan
 		{
 			return mDevice.has_present_queue();
 		}
+		PFN_vkWaitForPresentKHR wait_for_present() const noexcept
+		{
+			return mDevice.wait_for_present();
+		}
 
 		const Allocator& allocator() const noexcept { return mAllocator; }
 
