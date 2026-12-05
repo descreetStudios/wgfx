@@ -29,7 +29,7 @@ namespace
 	{
 		wgfx::Renderer* renderer{ nullptr };
 		float fov{ 40.0f };
-		bool mouseLocked{ true };
+		bool mouseLocked{ false };
 		bool resetMouse{ false };
 	};
 } // namespace
@@ -145,7 +145,6 @@ int main()
 	glfwSetFramebufferSizeCallback(window, on_framebuffer_size);
 	glfwSetScrollCallback(window, on_scroll);
 	glfwSetMouseButtonCallback(window, on_mouse_button);
-	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
 	// Scene //
 	if (!set_cwd_relative_to_exe()) {
@@ -164,19 +163,29 @@ int main()
 	{
 		const char* path;
 		glm::vec3 position;
+		glm::vec3 rotation;
+		float scale;
 	};
 
-	const std::array<ModelSpec, 5> modelSpecs{ {
+	const std::array<ModelSpec, 6> modelSpecs{ {
+		{ "Sponza/glTF/Sponza.gltf",
+			{ 0.0f, 0.0f, 0.0f },
+			{ 0.0f, 90.0f, 0.0f }, 6.0f },
 		{ "GuitarBackpack/glTF/GuitarBackpack.gltf",
-			{ -2.9f, 0.0f, -2.0f } },
+			{ -1.35f, -1.6f, -2.0f },
+			{ 0.0f, 0.0f, 0.0f }, 0.5f },
 		{ "DragonAttenuation/glTF/DragonAttenuation.gltf",
-			{ 0.0f, 0.0f, -2.0f } },
+			{ 0.0f, -1.7f, -2.0f },
+			{ 0.0f, 0.0f, 0.0f }, 0.6f },
 		{ "ABeautifulGame/glTF/ABeautifulGame.gltf",
-			{ 2.9f, 0.0f, -2.0f } },
+			{ 1.4f, -2.0f, -2.0f },
+			{ 0.0f, 0.0f, 0.0f }, 0.5f },
 		{ "DamagedHelmet/glTF/DamagedHelmet.gltf",
-			{ -1.5f, 0.0f, 1.4f } },
+			{ -1.35f, -1.6f, 1.4f },
+			{ 0.0f, 0.0f, 0.0f }, 0.3f },
 		{ "BoomBox/glTF/BoomBox.gltf",
-			{ 1.5f, 0.0f, 1.4f } } } };
+			{ 1.4f, -1.6f, 1.4f },
+			{ 0.0f, 0.0f, 0.0f }, 0.3f } } };
 
 	Node root;
 	try
@@ -190,8 +199,17 @@ int main()
 				DefaultModelSize, true) };
 
 			Node placement;
-			placement.local = glm::translate(
-				glm::mat4{ 1.0f }, spec.position);
+			const glm::vec3 rotation{ glm::radians(spec.rotation) };
+			placement.local =
+				glm::translate(glm::mat4{ 1.0f }, spec.position) *
+				glm::rotate(glm::mat4{ 1.0f }, rotation.x,
+					glm::vec3{ 1.0f, 0.0f, 0.0f }) *
+				glm::rotate(glm::mat4{ 1.0f }, rotation.y,
+					glm::vec3{ 0.0f, 1.0f, 0.0f }) *
+				glm::rotate(glm::mat4{ 1.0f }, rotation.z,
+					glm::vec3{ 0.0f, 0.0f, 1.0f }) *
+				glm::scale(glm::mat4{ 1.0f },
+					glm::vec3{ spec.scale });
 			placement.children.push_back(std::move(model));
 			root.children.push_back(std::move(placement));
 		}
@@ -215,9 +233,9 @@ int main()
 	}
 
 	// Camera //
-	glm::vec3 cameraPosition{ 0.0f, 2.6f, 9.0f };
+	glm::vec3 cameraPosition{ 0.0f, -1.0f, 2.0f };
 	float yaw{ -90.0f };
-	float pitch{ -16.0f };
+	float pitch{ -5.0f };
 
 	float lastTime{ static_cast<float>(glfwGetTime()) };
 	double lastX{ 0.0 };
