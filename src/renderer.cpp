@@ -77,11 +77,12 @@ namespace wgfx
 	{
 		explicit Impl(const RendererDesc& desc,
 			const NativeWindow& window)
-			: context{ to_instance_desc(desc), window }
+			: context{ to_instance_desc(desc), window, desc.vsync }
 			, presenter{ context }
 			, width{ window.width }
 			, height{ window.height }
 			, clearColor{ desc.clearColor }
+			, vsync{ desc.vsync }
 		{
 			const auto& queues = context.queues();
 			WCORE_INFO(
@@ -186,6 +187,7 @@ namespace wgfx
 		unsigned width{ 0 };
 		unsigned height{ 0 };
 		glm::vec4 clearColor{ 0.05f, 0.06f, 0.09f, 1.0f };
+		bool vsync{ true };
 
 		u64 nextMesh{ 1 };
 		u64 nextMaterial{ 1 };
@@ -234,6 +236,32 @@ namespace wgfx
 	void Renderer::set_clear_color(glm::vec4 color) noexcept
 	{
 		mImpl->clearColor = color;
+	}
+
+	bool Renderer::vsync() const noexcept
+	{
+		return mImpl->vsync;
+	}
+
+	void Renderer::set_vsync(bool enabled)
+	{
+		if (mImpl->vsync == enabled)
+			return;
+
+		try
+		{
+			mImpl->presenter.wait_idle();
+			mImpl->context.set_vsync(enabled);
+			mImpl->vsync = mImpl->context.vsync();
+			mImpl->presenter.recreate(mImpl->context);
+		}
+		catch (const std::exception& ex)
+		{
+			mImpl->vsync = mImpl->context.vsync();
+			mImpl->presenter.mark_needs_recreate();
+			WCORE_ERROR(
+				"failed to set vsync: {}", ex.what());
+		}
 	}
 
 	MeshHandle Renderer::create_mesh(const MeshDesc& mesh)

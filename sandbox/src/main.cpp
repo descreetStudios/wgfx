@@ -31,6 +31,11 @@ namespace
 		float fov{ 40.0f };
 		bool mouseLocked{ false };
 		bool resetMouse{ false };
+		bool fullscreen{ false };
+		int windowedX{ 0 };
+		int windowedY{ 0 };
+		int windowedWidth{ 1280 };
+		int windowedHeight{ 720 };
 	};
 } // namespace
 
@@ -90,6 +95,66 @@ static void on_mouse_button(
 			: GLFW_CURSOR_NORMAL);
 }
 
+static void toggle_fullscreen(GLFWwindow* window, AppState& state)
+{
+	if (!state.fullscreen)
+	{
+		glfwGetWindowPos(window,
+			&state.windowedX, &state.windowedY);
+		glfwGetWindowSize(window,
+			&state.windowedWidth, &state.windowedHeight);
+
+		GLFWmonitor* monitor{ glfwGetPrimaryMonitor() };
+		const GLFWvidmode* mode{ monitor != nullptr
+			? glfwGetVideoMode(monitor) : nullptr };
+		if (mode == nullptr)
+			return;
+
+		glfwSetWindowMonitor(window, monitor, 0, 0,
+			mode->width, mode->height, mode->refreshRate);
+		state.fullscreen = true;
+	}
+	else
+	{
+		glfwSetWindowMonitor(window, nullptr,
+			state.windowedX, state.windowedY,
+			state.windowedWidth, state.windowedHeight,
+			GLFW_DONT_CARE);
+		state.fullscreen = false;
+	}
+
+	int width{ 0 };
+	int height{ 0 };
+	glfwGetFramebufferSize(window, &width, &height);
+	if (state.renderer != nullptr)
+	{
+		state.renderer->resize(
+			static_cast<unsigned>(width),
+			static_cast<unsigned>(height));
+	}
+}
+
+static void on_key(GLFWwindow* window, int key,
+	int, int action, int mods)
+{
+	if (action != GLFW_PRESS)
+		return;
+
+	auto* state = static_cast<AppState*>(
+		glfwGetWindowUserPointer(window));
+	if (state == nullptr)
+		return;
+
+	const bool toggleFullscreen{ key == GLFW_KEY_F11 ||
+		(key == GLFW_KEY_ENTER &&
+			(mods & GLFW_MOD_ALT) != 0) };
+
+	if (toggleFullscreen)
+		toggle_fullscreen(window, *state);
+	else if (key == GLFW_KEY_V && state->renderer != nullptr)
+		state->renderer->set_vsync(!state->renderer->vsync());
+}
+
 int main()
 {
 	wcore::log::init();
@@ -145,6 +210,7 @@ int main()
 	glfwSetFramebufferSizeCallback(window, on_framebuffer_size);
 	glfwSetScrollCallback(window, on_scroll);
 	glfwSetMouseButtonCallback(window, on_mouse_button);
+	glfwSetKeyCallback(window, on_key);
 
 	// Scene //
 	if (!set_cwd_relative_to_exe()) {

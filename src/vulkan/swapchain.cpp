@@ -49,12 +49,22 @@ namespace wgfx::vulkan
 	}
 
 	VkPresentModeKHR choose_present_mode(
-		const std::vector<VkPresentModeKHR>& modes) noexcept
+		const std::vector<VkPresentModeKHR>& modes,
+		bool vsync) noexcept
 	{
-		for (VkPresentModeKHR mode : modes)
+		if (!vsync)
 		{
-			if (mode == VK_PRESENT_MODE_FIFO_KHR)
-				return mode;
+			for (VkPresentModeKHR mode : modes)
+			{
+				if (mode == VK_PRESENT_MODE_MAILBOX_KHR)
+					return mode;
+			}
+
+			for (VkPresentModeKHR mode : modes)
+			{
+				if (mode == VK_PRESENT_MODE_IMMEDIATE_KHR)
+					return mode;
+			}
 		}
 
 		return VK_PRESENT_MODE_FIFO_KHR;
@@ -115,10 +125,11 @@ namespace wgfx::vulkan
 
 	Swapchain::Swapchain(const PhysicalDevice& physical,
 		const Device& device, VkSurfaceKHR surface,
-		unsigned width, unsigned height)
+		unsigned width, unsigned height, bool vsync)
 		: mPhysical{ physical.handle() }
 		, mDevice{ device.handle() }
 		, mSurface{ surface }
+		, mVsync{ vsync }
 	{
 		const QueueFamilies& queues{ physical.queues() };
 		mGraphicsFamily = queues.graphics.value_or(0);
@@ -155,6 +166,15 @@ namespace wgfx::vulkan
 		create(width, height);
 	}
 
+	void Swapchain::set_vsync(bool enabled)
+	{
+		if (mVsync == enabled)
+			return;
+
+		mVsync = enabled;
+		recreate(width(), height());
+	}
+
 	void Swapchain::create(unsigned width, unsigned height)
 	{
 		if (mDevice == VK_NULL_HANDLE ||
@@ -186,7 +206,7 @@ namespace wgfx::vulkan
 		const VkSurfaceFormatKHR surfaceFormat{
 			choose_surface_format(support.formats) };
 		const VkPresentModeKHR presentMode{
-			choose_present_mode(support.presentModes) };
+			choose_present_mode(support.presentModes, mVsync) };
 		const VkExtent2D extent{
 			choose_extent(support.capabilities, width, height) };
 

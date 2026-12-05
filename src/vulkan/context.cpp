@@ -10,7 +10,7 @@ namespace wgfx::vulkan
 	}
 
 	Context::Context(const InstanceDesc& desc,
-		const NativeWindow& window)
+		const NativeWindow& window, bool vsync)
 		: mInstance{ with_window_system(desc, window) }
 		, mDebug{ mInstance, default_messenger_info() }
 		, mSurface{ mInstance, window }
@@ -18,7 +18,8 @@ namespace wgfx::vulkan
 		, mDevice{ mPhysicalDevice, mSurface.handle() }
 		, mAllocator{ mInstance, mPhysicalDevice, mDevice }
 		, mSwapchain{ mPhysicalDevice, mDevice,
-			mSurface.handle(), window.width, window.height }
+			mSurface.handle(), window.width, window.height,
+			vsync }
 	{
 	}
 

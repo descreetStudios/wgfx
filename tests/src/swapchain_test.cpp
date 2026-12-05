@@ -61,6 +61,47 @@ TEST_CASE("swapchain present mode selects FIFO", "[vulkan]")
 	REQUIRE(choose_present_mode({}) == VK_PRESENT_MODE_FIFO_KHR);
 }
 
+TEST_CASE("swapchain present mode stays in FIFO when vsync is on",
+	"[vulkan]")
+{
+	using namespace wgfx::vulkan;
+
+	const std::vector<VkPresentModeKHR> modes{
+		VK_PRESENT_MODE_IMMEDIATE_KHR,
+		VK_PRESENT_MODE_MAILBOX_KHR,
+		VK_PRESENT_MODE_FIFO_KHR
+	};
+	REQUIRE(choose_present_mode(modes, true) ==
+		VK_PRESENT_MODE_FIFO_KHR);
+}
+
+TEST_CASE("swapchain present mode prefers unsynced modes without vsync",
+	"[vulkan]")
+{
+	using namespace wgfx::vulkan;
+
+	const std::vector<VkPresentModeKHR> withMailbox{
+		VK_PRESENT_MODE_IMMEDIATE_KHR,
+		VK_PRESENT_MODE_MAILBOX_KHR,
+		VK_PRESENT_MODE_FIFO_KHR
+	};
+	REQUIRE(choose_present_mode(withMailbox, false) ==
+		VK_PRESENT_MODE_MAILBOX_KHR);
+
+	const std::vector<VkPresentModeKHR> immediateOnly{
+		VK_PRESENT_MODE_IMMEDIATE_KHR,
+		VK_PRESENT_MODE_FIFO_KHR
+	};
+	REQUIRE(choose_present_mode(immediateOnly, false) ==
+		VK_PRESENT_MODE_IMMEDIATE_KHR);
+
+	const std::vector<VkPresentModeKHR> fifoOnly{
+		VK_PRESENT_MODE_FIFO_KHR
+	};
+	REQUIRE(choose_present_mode(fifoOnly, false) ==
+		VK_PRESENT_MODE_FIFO_KHR);
+}
+
 TEST_CASE("swapchain extent follows surface capabilities", "[vulkan]")
 {
 	using namespace wgfx::vulkan;

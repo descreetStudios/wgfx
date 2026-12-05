@@ -18,7 +18,8 @@ namespace wgfx::vulkan
 	class Context
 	{
 	public:
-		Context(const InstanceDesc& desc, const NativeWindow& window);
+		Context(const InstanceDesc& desc, const NativeWindow& window,
+			bool vsync = true);
 
 		VkInstance instance() const noexcept { return mInstance.handle(); }
 		VkSurfaceKHR surface() const noexcept { return mSurface.handle(); }
@@ -54,6 +55,12 @@ namespace wgfx::vulkan
 		void resize(unsigned width, unsigned height)
 		{
 			mSwapchain.recreate(width, height);
+		}
+
+		bool vsync() const noexcept { return mSwapchain.vsync(); }
+		void set_vsync(bool enabled)
+		{
+			mSwapchain.set_vsync(enabled);
 		}
 
 	private:

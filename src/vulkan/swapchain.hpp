@@ -13,7 +13,8 @@ namespace wgfx::vulkan
 	VkSurfaceFormatKHR choose_surface_format(
 		const std::vector<VkSurfaceFormatKHR>& formats);
 	VkPresentModeKHR choose_present_mode(
-		const std::vector<VkPresentModeKHR>& modes) noexcept;
+		const std::vector<VkPresentModeKHR>& modes,
+		bool vsync = true) noexcept;
 	VkExtent2D choose_extent(
 		const VkSurfaceCapabilitiesKHR& capabilities,
 		unsigned width, unsigned height) noexcept;
@@ -28,7 +29,8 @@ namespace wgfx::vulkan
 		Swapchain() = default;
 		Swapchain(const PhysicalDevice& physical,
 			const Device& device, VkSurfaceKHR surface,
-			unsigned width, unsigned height);
+			unsigned width, unsigned height,
+			bool vsync = true);
 		~Swapchain();
 
 		Swapchain(const Swapchain&) = delete;
@@ -64,6 +66,9 @@ namespace wgfx::vulkan
 		// A zero size destroys the swapchain.
 		void recreate(unsigned width, unsigned height);
 
+		bool vsync() const noexcept { return mVsync; }
+		void set_vsync(bool enabled);
+
 	private:
 		void create(unsigned width, unsigned height);
 		void destroy() noexcept;
@@ -74,6 +79,7 @@ namespace wgfx::vulkan
 		unsigned mGraphicsFamily{ 0 };
 		unsigned mPresentFamily{ 0 };
 		bool mSharedQueues{ true };
+		bool mVsync{ true };
 
 		VkSwapchainKHR mSwapchain{ VK_NULL_HANDLE };
 		VkFormat mFormat{ VK_FORMAT_UNDEFINED };

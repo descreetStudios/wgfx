@@ -16,6 +16,7 @@ namespace wgfx
 		std::string_view engineName{ "wgfx" };
 		unsigned appVersion{ 1 };
 		bool enableValidation{ true };
+		bool vsync{ true };
 		glm::vec4 clearColor{ 0.05f, 0.06f, 0.09f, 1.0f };
 	};
 
@@ -38,6 +39,9 @@ namespace wgfx
 
 		glm::vec4 clear_color() const noexcept;
 		void set_clear_color(glm::vec4 color) noexcept;
+
+		bool vsync() const noexcept;
+		void set_vsync(bool enabled);
 
 		// TODO: Data should be copied into renderer-owned storage
 		// in a later step; for now the handles are opaque IDs.
